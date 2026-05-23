@@ -3,6 +3,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import { getPagos, getPagoById, createPago, updatePago, deletePago, getPagosByContrato, getDeudas, getResumenMensual, getPagosAgrupadosPorContrato, } from "../controllers/pagos.controller";
+import { authMiddleware, requireRoles } from "../middlewares/auth";
 
 const router = Router();
 
@@ -46,15 +47,17 @@ const upload = multer({
 });
 
 // Rutas CRUD
-router.get("/contrato/:contratoId", getPagosByContrato);
-router.get("/deudas/activas", getDeudas);
-router.get("/resumen/mensual", getResumenMensual);
-router.get("/agrupados", getPagosAgrupadosPorContrato);
-router.get("/", getPagos);
-router.get("/:id", getPagoById);
+router.get("/contrato/:contratoId", authMiddleware, getPagosByContrato);
+router.get("/deudas/activas", authMiddleware, getDeudas);
+router.get("/resumen/mensual", authMiddleware, getResumenMensual);
+router.get("/agrupados", authMiddleware, getPagosAgrupadosPorContrato);
+router.get("/", authMiddleware, getPagos);
+router.get("/:id", authMiddleware, getPagoById);
 // accept only 'recibo' as the file field
 router.post(
 	"/",
+	authMiddleware,
+	requireRoles("admin", "propietario"),
 	upload.fields([
 		{ name: "comprobante", maxCount: 1 },
 		{ name: "recibo", maxCount: 1 },
@@ -63,12 +66,14 @@ router.post(
 );
 router.put(
 	"/:id",
+	authMiddleware,
+	requireRoles("admin", "propietario"),
 	upload.fields([
 		{ name: "comprobante", maxCount: 1 },
 		{ name: "recibo", maxCount: 1 },
 	]),
 	updatePago
 );
-router.delete("/:id", deletePago);
+router.delete("/:id", authMiddleware, requireRoles("admin", "propietario"), deletePago);
 
 export default router;

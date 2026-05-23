@@ -5,13 +5,26 @@ import { prisma } from "../prisma";
 import { fileTypeFromFile } from "file-type";
 import { storageConfig } from "../config/storage";
 import { deleteFromSupabaseByPublicUrl, uploadImageToSupabase } from "../services/supabaseStorage.service";
+import { AuthRequest } from "../middlewares/auth";
 
 type MulterRequest = Request & { file?: Express.Multer.File; files?: { [fieldname: string]: Express.Multer.File[] } };
 
 // ✅ Obtener todos los pagos
 export const getPagos = async (req: Request, res: Response) => {
   try {
+    const user = (req as AuthRequest).user;
+
+    const where: any = {};
+    // Role scoping
+    if (user?.rol === "propietario") {
+      where.contratos = { departamentos: { usuario_id: BigInt(user.userId) } };
+    } else if (user?.rol === "inquilino") {
+      // inquilino: scope por su cuenta asociada en inquilinos.usuario_id
+      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
+    }
+
     const pagos = await prisma.pagos.findMany({
+      where,
       include: {
         contratos:{
           include: {
@@ -33,13 +46,32 @@ export const getPagos = async (req: Request, res: Response) => {
 export const getPagoById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const user = (req as AuthRequest).user;
+
+    const where: any = { id: BigInt(id) };
+    if (user?.rol === "propietario") {
+      where.contratos = { departamentos: { usuario_id: BigInt(user.userId) } };
+    } else if (user?.rol === "inquilino") {
+      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
+    }
+
     const pago = await prisma.pagos.findUnique({
+      // findUnique can't include relational filters, so we use findFirst with relational scope below
       where: { id: BigInt(id) },
       include: {
         contratos: true,
         estados_pago: true,
       },
     });
+
+    // If not admin, enforce scope with a second query using findFirst (supports relational filters)
+    if (pago && user?.rol !== "admin") {
+      const scoped = await prisma.pagos.findFirst({
+        where,
+        select: { id: true },
+      });
+      if (!scoped) return res.status(404).json({ error: "Pago no encontrado" });
+    }
 
     if (!pago) {
       return res.status(404).json({ error: "Pago no encontrado" });
@@ -244,8 +276,17 @@ export const deletePago = async (req: Request, res: Response) => {
 export const getPagosByContrato = async (req: Request, res: Response) => {
   try {
     const { contratoId } = req.params;
+    const user = (req as AuthRequest).user;
+
+    const where: any = { contrato_id: BigInt(contratoId) };
+    if (user?.rol === "propietario") {
+      where.contratos = { departamentos: { usuario_id: BigInt(user.userId) } };
+    } else if (user?.rol === "inquilino") {
+      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
+    }
+
     const pagos = await prisma.pagos.findMany({
-      where: { contrato_id: BigInt(contratoId) },
+      where,
       orderBy: { periodo: "desc" },
       include: { estados_pago: true },
     });
@@ -258,8 +299,19 @@ export const getPagosByContrato = async (req: Request, res: Response) => {
 // ✅ Reporte: deudas activas (pagos pendientes o atrasados)
 export const getDeudas = async (_req: Request, res: Response) => {
   try {
+    const req = _req as AuthRequest;
+    const user = req.user;
+
+    const scope: any = {};
+    if (user?.rol === "propietario") {
+      scope.contratos = { departamentos: { usuario_id: BigInt(user.userId) } };
+    } else if (user?.rol === "inquilino") {
+      scope.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
+    }
+
     const deudas = await prisma.pagos.findMany({
       where: {
+        ...scope,
         estados_pago: {
           nombre: { in: ["pendiente", "atrasado"] },
         },
@@ -284,9 +336,18 @@ export const getDeudas = async (_req: Request, res: Response) => {
 export const getResumenMensual = async (req: Request, res: Response) => {
   try {
     const { year, month } = req.query;
+    const user = (req as AuthRequest).user;
+
+    const scope: any = {};
+    if (user?.rol === "propietario") {
+      scope.contratos = { departamentos: { usuario_id: BigInt(user.userId) } };
+    } else if (user?.rol === "inquilino") {
+      scope.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
+    }
 
     const pagos = await prisma.pagos.findMany({
       where: {
+        ...scope,
         periodo: {
           gte: new Date(`${year}-${month}-01`),
           lt: new Date(`${year}-${Number(month) + 1}-01`),
@@ -312,7 +373,17 @@ export const getResumenMensual = async (req: Request, res: Response) => {
 // ✅ Pagos agrupados por contrato
 export const getPagosAgrupadosPorContrato = async (req: Request, res: Response) => {
   try {
+    const user = (req as AuthRequest).user;
+
+    const where: any = {};
+    if (user?.rol === "propietario") {
+      where.departamentos = { usuario_id: BigInt(user.userId) };
+    } else if (user?.rol === "inquilino") {
+      where.inquilinos = { usuario_id: BigInt(user.userId) };
+    }
+
     const contratos = await prisma.contratos.findMany({
+      where,
       include: {
         inquilinos: true,
         departamentos: true,

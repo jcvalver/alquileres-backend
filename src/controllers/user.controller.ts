@@ -1,7 +1,6 @@
 import { Request, Response } from "express";
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import bcrypt from "bcrypt";
+import { prisma } from "../prisma";
 
 // Obtener todos los usuarios
 export const getUsers = async (_req: Request, res: Response) => {
@@ -11,6 +10,7 @@ export const getUsers = async (_req: Request, res: Response) => {
         id: true,
         nombre: true,
         email: true,
+        rol: true,
       },
     });
     res.json(users);
@@ -29,6 +29,7 @@ export const getUserById = async (req: Request, res: Response) => {
         id: true,
         nombre: true,
         email: true,
+        rol: true,
       },
     });
 
@@ -44,17 +45,44 @@ export const getUserById = async (req: Request, res: Response) => {
 export const updateUser = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { nombre, email } = req.body;
+    const { nombre, email, rol, password, inquilino_id } = req.body;
+
+    const data: any = {
+      nombre,
+      email,
+    };
+
+    if (rol) {
+      const r = String(rol).toLowerCase();
+      if (!["admin", "propietario", "inquilino"].includes(r)) {
+        return res.status(400).json({ message: "Rol inválido" });
+      }
+      data.rol = r;
+    }
+
+    if (password) {
+      data.password_hash = await bcrypt.hash(String(password), 10);
+    }
 
     const updated = await prisma.usuarios.update({
       where: { id: BigInt(id) },
-      data: { nombre, email },
+      data,
       select: {
         id: true,
         nombre: true,
         email: true,
+        rol: true,
       },
     });
+
+    // Optional linkage management: set usuario_id on inquilinos record
+    // If rol is inquilino and inquilino_id provided, link it.
+    if (updated.rol === "inquilino" && inquilino_id) {
+      await prisma.inquilinos.update({
+        where: { id: BigInt(inquilino_id) },
+        data: { usuario_id: BigInt(id) },
+      });
+    }
 
     res.json(updated);
   } catch (error: any) {

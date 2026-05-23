@@ -1,16 +1,56 @@
 import { Request, Response } from "express";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "../prisma";
+import { AuthRequest } from "../middlewares/auth";
 
-const prisma = new PrismaClient();
+// Obtener el departamento actual del inquilino (vía contrato activo)
+export const getMiDepartamentoActual = async (req: Request, res: Response) => {
+  try {
+    const { user } = req as AuthRequest;
+    if (!user) return res.status(401).json({ message: "No token" });
+    if (user.rol !== "inquilino") return res.status(403).json({ message: "Sin permisos" });
+
+    const hoy = new Date();
+
+    const contrato = await prisma.contratos.findFirst({
+      where: {
+        estado: "activo",
+        OR: [{ fecha_fin: null }, { fecha_fin: { gte: hoy } }],
+        inquilinos: {
+          usuario_id: BigInt(user.userId),
+        },
+      },
+      orderBy: { fecha_inicio: "desc" },
+      include: {
+        departamentos: {
+          include: { usuarios: true },
+        },
+      },
+    });
+
+    if (!contrato?.departamentos) {
+      return res.status(404).json({ message: "No tenés un contrato activo" });
+    }
+
+    return res.json(contrato.departamentos);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: "Error al obtener departamento actual" });
+  }
+};
 
 // Crear departamento
 export const createDepartamento = async (req: Request, res: Response) => {
   try {
+    const { user } = req as AuthRequest;
+    if (!user) return res.status(401).json({ message: "No token" });
+
     const { usuario_id, nombre, direccion, descripcion, precio_mensual, estado } = req.body;
+
+    const ownerId = user.rol === "propietario" ? BigInt(user.userId) : BigInt(usuario_id);
 
     const departamento = await prisma.departamentos.create({
       data: {
-        usuario_id,
+        usuario_id: ownerId,
         nombre,
         direccion,
         descripcion,
@@ -29,7 +69,11 @@ export const createDepartamento = async (req: Request, res: Response) => {
 // Listar departamentos
 export const getDepartamentos = async (req: Request, res: Response) => {
   try {
+    const { user } = req as AuthRequest;
+    if (!user) return res.status(401).json({ message: "No token" });
+
     const departamentos = await prisma.departamentos.findMany({
+      where: user.rol === "propietario" ? { usuario_id: BigInt(user.userId) } : {},
       include: { usuarios: true },
     });
     res.json(departamentos);
@@ -44,8 +88,14 @@ export const getDepartamentoById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
-    const departamento = await prisma.departamentos.findUnique({
-      where: { id: BigInt(id) },
+    const { user } = req as AuthRequest;
+    if (!user) return res.status(401).json({ message: "No token" });
+
+    const departamento = await prisma.departamentos.findFirst({
+      where: {
+        id: BigInt(id),
+        ...(user.rol === "propietario" ? { usuario_id: BigInt(user.userId) } : {}),
+      },
       include: { usuarios: true },
     });
 
@@ -66,9 +116,27 @@ export const updateDepartamento = async (req: Request, res: Response) => {
     const { id } = req.params;
     const { usuario_id, nombre, direccion, descripcion, precio_mensual, estado } = req.body;
 
+    const { user } = req as AuthRequest;
+    if (!user) return res.status(401).json({ message: "No token" });
+
+    if (user.rol === "propietario") {
+      const exists = await prisma.departamentos.findFirst({
+        where: { id: BigInt(id), usuario_id: BigInt(user.userId) },
+        select: { id: true },
+      });
+      if (!exists) return res.status(403).json({ message: "Sin permisos" });
+    }
+
     const departamento = await prisma.departamentos.update({
       where: { id: BigInt(id) },
-      data: { usuario_id, nombre, direccion, descripcion, precio_mensual, estado },
+      data: {
+        usuario_id: usuario_id !== undefined ? BigInt(usuario_id) : undefined,
+        nombre,
+        direccion,
+        descripcion,
+        precio_mensual,
+        estado,
+      },
     });
 
     res.json(departamento);
@@ -82,6 +150,17 @@ export const updateDepartamento = async (req: Request, res: Response) => {
 export const deleteDepartamento = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+
+    const { user } = req as AuthRequest;
+    if (!user) return res.status(401).json({ message: "No token" });
+
+    if (user.rol === "propietario") {
+      const exists = await prisma.departamentos.findFirst({
+        where: { id: BigInt(id), usuario_id: BigInt(user.userId) },
+        select: { id: true },
+      });
+      if (!exists) return res.status(403).json({ message: "Sin permisos" });
+    }
 
     await prisma.departamentos.delete({
       where: { id: BigInt(id) },

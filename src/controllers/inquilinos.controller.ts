@@ -1,10 +1,33 @@
-import { Request, Response } from "express";
+import { Response } from "express";
 import { prisma } from "../prisma";
+import { AuthRequest } from "../middlewares/auth";
 
 // ✅ Obtener todos los inquilinos
-export const getInquilinos = async (req: Request, res: Response) => {
+export const getInquilinos = async (req: AuthRequest, res: Response) => {
   try {
-    const inquilinos = await prisma.inquilinos.findMany();
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: "No token" });
+
+    // Admin ve todo. Propietario solo ve sus inquilinos (usuario_id = userId)
+    const where = user.rol === "admin"
+      ? undefined
+      : user.rol === "propietario"
+        ? { propietario_id: BigInt(user.userId) }
+        : { id: BigInt(-1) }; // inquilino no debería poder listar; por si acaso devolvemos vacío
+
+    const inquilinos = await prisma.inquilinos.findMany({
+      where,
+      select: {
+        id: true,
+        nombre: true,
+        apellido: true,
+        dni: true,
+        telefono: true,
+        correo: true,
+        direccion: true,
+        usuario_id: true,
+      },
+    });
     res.json(inquilinos);
   } catch (error) {
     res.status(500).json({ error: "Error al obtener inquilinos" });
@@ -12,11 +35,30 @@ export const getInquilinos = async (req: Request, res: Response) => {
 };
 
 // ✅ Obtener un inquilino por ID
-export const getInquilinoById = async (req: Request, res: Response) => {
+export const getInquilinoById = async (req: AuthRequest, res: Response) => {
   try {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: "No token" });
+
     const { id } = req.params;
-    const inquilino = await prisma.inquilinos.findUnique({
-      where: { id: BigInt(id) },
+    const where = user.rol === "admin"
+      ? { id: BigInt(id) }
+      : user.rol === "propietario"
+        ? { id: BigInt(id), propietario_id: BigInt(user.userId) }
+        : { id: BigInt(-1) };
+
+    const inquilino = await prisma.inquilinos.findFirst({
+      where,
+      select: {
+        id: true,
+        nombre: true,
+        apellido: true,
+        dni: true,
+        telefono: true,
+        correo: true,
+        direccion: true,
+        usuario_id: true,
+      },
     });
     if (!inquilino) {
       return res.status(404).json({ error: "Inquilino no encontrado" });
@@ -28,11 +70,35 @@ export const getInquilinoById = async (req: Request, res: Response) => {
 };
 
 // ✅ Crear un nuevo inquilino
-export const createInquilino = async (req: Request, res: Response) => {
+export const createInquilino = async (req: AuthRequest, res: Response) => {
   try {
     const { nombre, apellido, dni, telefono, correo, direccion } = req.body;
+
+    const user = req.user;
+    if (!user) return res.status(401).json({ message: "No token" });
+
+    // Propietario: crea inquilinos asociados a sí mismo (ownership)
+    // Admin: puede asignar propietario_id explícito
+    const propietario_id = user.rol === "propietario"
+      ? BigInt(user.userId)
+      : req.body?.propietario_id !== undefined
+        ? BigInt(req.body.propietario_id)
+        : null;
+
+    if (user.rol === "admin" && propietario_id === null) {
+      return res.status(400).json({ error: "propietario_id es requerido" });
+    }
+
     const nuevo = await prisma.inquilinos.create({
-      data: { nombre, apellido, dni, telefono, correo, direccion },
+      data: {
+        propietario_id: propietario_id as any,
+        nombre,
+        apellido,
+        dni,
+        telefono,
+        correo,
+        direccion,
+      } as any,
     });
     res.status(201).json(nuevo);
   } catch (error) {
@@ -41,10 +107,22 @@ export const createInquilino = async (req: Request, res: Response) => {
 };
 
 // ✅ Actualizar inquilino
-export const updateInquilino = async (req: Request, res: Response) => {
+export const updateInquilino = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
     const { nombre, apellido, dni, telefono, correo, direccion } = req.body;
+
+    const user = req.user;
+    if (!user) return res.status(401).json({ message: "No token" });
+
+    if (user.rol === "propietario") {
+      const exists = await prisma.inquilinos.findFirst({
+        where: { id: BigInt(id), propietario_id: BigInt(user.userId) } as any,
+        select: { id: true },
+      });
+      if (!exists) return res.status(403).json({ message: "Sin permisos" });
+    }
+
     const actualizado = await prisma.inquilinos.update({
       where: { id: BigInt(id) },
       data: { nombre, apellido, dni, telefono, correo, direccion, actualizado_en: new Date() },
@@ -56,9 +134,21 @@ export const updateInquilino = async (req: Request, res: Response) => {
 };
 
 // ✅ Eliminar inquilino
-export const deleteInquilino = async (req: Request, res: Response) => {
+export const deleteInquilino = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
+
+    const user = req.user;
+    if (!user) return res.status(401).json({ message: "No token" });
+
+    if (user.rol === "propietario") {
+      const exists = await prisma.inquilinos.findFirst({
+        where: { id: BigInt(id), propietario_id: BigInt(user.userId) } as any,
+        select: { id: true },
+      });
+      if (!exists) return res.status(403).json({ message: "Sin permisos" });
+    }
+
     await prisma.inquilinos.delete({
       where: { id: BigInt(id) },
     });

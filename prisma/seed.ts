@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcrypt";
 
 const prisma = new PrismaClient();
 
@@ -6,13 +7,15 @@ async function main() {
   console.log("🌱 Iniciando seed...");
 
   // ---------- USUARIOS ----------
+  const password_hash = await bcrypt.hash("123456", 10);
   const admin = await prisma.usuarios.upsert({
     where: { email: "admin@rentas.com" },
     update: {},
     create: {
       nombre: "Admin",
       email: "admin@rentas.com",
-      password_hash: "123456", // ⚠️ En prod usar bcrypt
+      password_hash,
+      rol: "admin" as any,
     },
   });
 
@@ -36,13 +39,14 @@ async function main() {
     where: { dni: "12345678" },
     update: {},
     create: {
+      propietario_id: admin.id,
       nombre: "Juan",
       apellido: "Pérez",
       dni: "12345678",
       telefono: "987654321",
       correo: "juan.perez@example.com",
       direccion: "Av. Siempre Viva 123",
-    },
+    } as any,
   });
 
   // ---------- DEPARTAMENTOS ----------
