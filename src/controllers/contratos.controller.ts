@@ -62,6 +62,7 @@ export const getContratoById = async (req: Request, res: Response) => {
     }
     res.json(contrato);
   } catch (error) {
+    console.error("[getContratoById] error:", error);
     res.status(500).json({ error: "Error al obtener contrato" });
   }
 };
@@ -96,6 +97,7 @@ export const createContrato = async (req: Request, res: Response) => {
 
     res.status(201).json(nuevo);
   } catch (error) {
+    console.error("[createContrato] error:", error);
     res.status(500).json({ error: "Error al crear contrato" });
   }
 };
@@ -135,6 +137,7 @@ export const updateContrato = async (req: Request, res: Response) => {
 
     res.json(actualizado);
   } catch (error) {
+    console.error("[updateContrato] error:", error);
     res.status(500).json({ error: "Error al actualizar contrato" });
   }
 };
@@ -163,6 +166,7 @@ export const deleteContrato = async (req: Request, res: Response) => {
     });
     res.json({ message: "Contrato eliminado correctamente" });
   } catch (error) {
+    console.error("[deleteContrato] error:", error);
     res.status(500).json({ error: "Error al eliminar contrato" });
   }
 };
@@ -191,6 +195,7 @@ export const getContratosVigentes = async (req: Request, res: Response) => {
     });
     res.json(contratos);
   } catch (error) {
+    console.error("[getContratosVigentes] error:", error);
     res.status(500).json({ error: "Error al obtener contratos vigentes" });
   }
 };
@@ -218,6 +223,7 @@ export const getContratosVencidos = async (req: Request, res: Response) => {
     });
     res.json(contratos);
   } catch (error) {
+    console.error("[getContratosVencidos] error:", error);
     res.status(500).json({ error: "Error al obtener contratos vencidos" });
   }
 };
@@ -248,6 +254,7 @@ export const getContratosPorVencer = async (req: Request, res: Response) => {
     });
     res.json(contratos);
   } catch (error) {
+    console.error("[getContratosPorVencer] error:", error);
     res.status(500).json({ error: "Error al obtener contratos próximos a vencer" });
   }
 };
@@ -287,6 +294,7 @@ export const getResumenContratos = async (req: Request, res: Response) => {
 
     res.json({ total, activos, vencidos });
   } catch (error) {
+    console.error("[getResumenContratos] error:", error);
     res.status(500).json({ error: "Error al generar resumen de contratos" });
   }
 };

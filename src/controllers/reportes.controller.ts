@@ -21,6 +21,7 @@ export const getResumenGeneral = async (req: Request, res: Response) => {
       pendiente: esperado - pagado,
     });
   } catch (error) {
+    console.error("[getResumenGeneral] error:", error);
     res.status(500).json({ error: "Error al generar resumen general" });
   }
 };
@@ -61,6 +62,7 @@ export const getPagosPorPeriodo = async (req: Request, res: Response) => {
 
     res.json(pagosConvertidos);
   } catch (error) {
+    console.error("[getPagosPorPeriodo] error:", error);
     res.status(500).json({ error: "Error al obtener pagos por periodo" });
   }
 };
@@ -95,6 +97,7 @@ export const getPagosAtrasados = async (req: Request, res: Response) => {
 
     res.json(atrasadosConvertidos);
   } catch (error) {
+    console.error("[getPagosAtrasados] error:", error);
     res.status(500).json({ error: "Error al obtener pagos atrasados" });
   }
 };
@@ -125,6 +128,7 @@ export const getDashboard = async (req: Request, res: Response) => {
       ingresosTotales: ingresosTotales._sum.monto_pagado || 0,
     });
   } catch (error) {
+    console.error("[getDashboard] error:", error);
     res.status(500).json({ error: "Error al obtener dashboard" });
   }
 };
@@ -141,6 +145,7 @@ export const getContratosActivos = async (req: Request, res: Response) => {
     });
     res.json(contratos);
   } catch (error) {
+    console.error("[getContratosActivos] error:", error);
     res.status(500).json({ error: "Error al obtener contratos activos" });
   }
 };

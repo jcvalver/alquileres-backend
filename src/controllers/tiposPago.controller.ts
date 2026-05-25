@@ -9,6 +9,7 @@ export const getTiposPago = async (req: Request, res: Response) => {
     });
     res.json(tipos);
   } catch (error) {
+    console.error("[getTiposPago] error:", error);
     res.status(500).json({ error: "Error al obtener tipos de pago" });
   }
 };
@@ -27,6 +28,7 @@ export const getTipoPagoById = async (req: Request, res: Response) => {
 
     res.json(tipo);
   } catch (error) {
+    console.error("[getTipoPagoById] error:", error);
     res.status(500).json({ error: "Error al obtener tipo de pago" });
   }
 };
@@ -46,6 +48,7 @@ export const createTipoPago = async (req: Request, res: Response) => {
     if (error?.code === "P2002") {
       return res.status(409).json({ error: "El nombre ya existe" });
     }
+    console.error("[createTipoPago] error:", error);
     res.status(500).json({ error: "Error al crear tipo de pago" });
   }
 };
@@ -69,6 +72,7 @@ export const updateTipoPago = async (req: Request, res: Response) => {
     if (error?.code === "P2002") {
       return res.status(409).json({ error: "El nombre ya existe" });
     }
+    console.error("[updateTipoPago] error:", error);
     res.status(500).json({ error: "Error al actualizar tipo de pago" });
   }
 };
@@ -87,6 +91,7 @@ export const deleteTipoPago = async (req: Request, res: Response) => {
     if (error?.code === "P2025") {
       return res.status(404).json({ error: "Tipo de pago no encontrado" });
     }
+    console.error("[deleteTipoPago] error:", error);
     res.status(500).json({ error: "Error al eliminar tipo de pago" });
   }
 };

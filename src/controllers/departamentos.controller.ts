@@ -9,12 +9,9 @@ export const getMiDepartamentoActual = async (req: Request, res: Response) => {
     if (!user) return res.status(401).json({ message: "No token" });
     if (user.rol !== "inquilino") return res.status(403).json({ message: "Sin permisos" });
 
-    const hoy = new Date();
-
     const contrato = await prisma.contratos.findFirst({
       where: {
         estado: "activo",
-        OR: [{ fecha_fin: null }, { fecha_fin: { gte: hoy } }],
         inquilinos: {
           usuario_id: BigInt(user.userId),
         },
@@ -74,9 +71,22 @@ export const getDepartamentos = async (req: Request, res: Response) => {
 
     const departamentos = await prisma.departamentos.findMany({
       where: user.rol === "propietario" ? { usuario_id: BigInt(user.userId) } : {},
-      include: { usuarios: true },
+      include: {
+        usuarios: true,
+        contratos: {
+          where: { estado: "activo" },
+          select: { id: true },
+          take: 1,
+        },
+      },
     });
-    res.json(departamentos);
+
+    const result = departamentos.map((dep) => ({
+      ...dep,
+      tiene_contrato_activo: dep.contratos.length > 0,
+    }));
+
+    res.json(result);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Error al listar departamentos" });

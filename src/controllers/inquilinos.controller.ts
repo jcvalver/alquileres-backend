@@ -30,6 +30,7 @@ export const getInquilinos = async (req: AuthRequest, res: Response) => {
     });
     res.json(inquilinos);
   } catch (error) {
+    console.error("[getInquilinos] error:", error);
     res.status(500).json({ error: "Error al obtener inquilinos" });
   }
 };
@@ -65,6 +66,7 @@ export const getInquilinoById = async (req: AuthRequest, res: Response) => {
     }
     res.json(inquilino);
   } catch (error) {
+    console.error("[getInquilinoById] error:", error);
     res.status(500).json({ error: "Error al obtener inquilino" });
   }
 };
@@ -102,6 +104,7 @@ export const createInquilino = async (req: AuthRequest, res: Response) => {
     });
     res.status(201).json(nuevo);
   } catch (error) {
+    console.error("[createInquilino] error:", error);
     res.status(500).json({ error: "Error al crear inquilino" });
   }
 };
@@ -129,6 +132,7 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
     });
     res.json(actualizado);
   } catch (error) {
+    console.error("[updateInquilino] error:", error);
     res.status(500).json({ error: "Error al actualizar inquilino" });
   }
 };
@@ -154,6 +158,7 @@ export const deleteInquilino = async (req: AuthRequest, res: Response) => {
     });
     res.json({ message: "Inquilino eliminado correctamente" });
   } catch (error) {
+    console.error("[deleteInquilino] error:", error);
     res.status(500).json({ error: "Error al eliminar inquilino" });
   }
 };

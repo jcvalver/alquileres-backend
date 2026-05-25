@@ -38,6 +38,7 @@ export const getPagos = async (req: Request, res: Response) => {
     });
     res.json(pagos);
   } catch (error) {
+    console.error("[getPagos] error:", error);
     res.status(500).json({ error: "Error al obtener pagos" });
   }
 };
@@ -78,6 +79,7 @@ export const getPagoById = async (req: Request, res: Response) => {
     }
     res.json(pago);
   } catch (error) {
+    console.error("[getPagoById] error:", error);
     res.status(500).json({ error: "Error al obtener pago" });
   }
 };
@@ -254,7 +256,7 @@ export const updatePago = async (req: Request, res: Response) => {
 
     res.json(actualizado);
   } catch (error: any) {
-     console.error("❌ Error en createPago:", error);
+    console.error("❌ Error en updatePago:", error);
     res.status(500).json({ error: "Error al actualizar pago", detalle: error.message });
   }
 };
@@ -268,6 +270,7 @@ export const deletePago = async (req: Request, res: Response) => {
     });
     res.json({ message: "Pago eliminado correctamente" });
   } catch (error) {
+    console.error("[deletePago] error:", error);
     res.status(500).json({ error: "Error al eliminar pago" });
   }
 };
@@ -292,6 +295,7 @@ export const getPagosByContrato = async (req: Request, res: Response) => {
     });
     res.json(pagos);
   } catch (error) {
+    console.error("[getPagosByContrato] error:", error);
     res.status(500).json({ error: "Error al obtener pagos por contrato" });
   }
 };
@@ -328,6 +332,7 @@ export const getDeudas = async (_req: Request, res: Response) => {
     });
     res.json(deudas);
   } catch (error) {
+    console.error("[getDeudas] error:", error);
     res.status(500).json({ error: "Error al obtener deudas activas" });
   }
 };
@@ -366,6 +371,7 @@ export const getResumenMensual = async (req: Request, res: Response) => {
       diferencia: totalEsperado - totalPagado,
     });
   } catch (error) {
+    console.error("[getResumenMensual] error:", error);
     res.status(500).json({ error: "Error al generar resumen mensual" });
   }
 };
