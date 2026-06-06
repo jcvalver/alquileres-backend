@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { AuthRequest } from "../middlewares/auth";
 
@@ -43,7 +44,7 @@ export const createDepartamento = async (req: Request, res: Response) => {
 
     const { usuario_id, nombre, direccion, descripcion, precio_mensual, estado } = req.body;
 
-    const ownerId = user.rol === "propietario" ? BigInt(user.userId) : BigInt(usuario_id);
+    const ownerId = usuario_id != null ? BigInt(usuario_id) : BigInt(user.userId);
 
     const departamento = await prisma.departamentos.create({
       data: {
@@ -71,6 +72,7 @@ export const getDepartamentos = async (req: Request, res: Response) => {
 
     const departamentos = await prisma.departamentos.findMany({
       where: user.rol === "propietario" ? { usuario_id: BigInt(user.userId) } : {},
+      orderBy: { creado_en: "desc" },
       include: {
         usuarios: true,
         contratos: {
@@ -140,7 +142,7 @@ export const updateDepartamento = async (req: Request, res: Response) => {
     const departamento = await prisma.departamentos.update({
       where: { id: BigInt(id) },
       data: {
-        usuario_id: usuario_id !== undefined ? BigInt(usuario_id) : undefined,
+        ...(usuario_id != null ? { usuario_id: BigInt(usuario_id) } : {}),
         nombre,
         direccion,
         descripcion,
@@ -178,7 +180,10 @@ export const deleteDepartamento = async (req: Request, res: Response) => {
 
     res.json({ message: "Departamento eliminado correctamente" });
   } catch (error) {
-    console.error(error);
+    console.error("[deleteDepartamento] error:", error);
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      return res.status(409).json({ error: "No se puede eliminar el departamento porque tiene contratos asociados." });
+    }
     res.status(500).json({ error: "Error al eliminar departamento" });
   }
 };
