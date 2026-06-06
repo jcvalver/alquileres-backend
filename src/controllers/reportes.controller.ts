@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { prisma } from "../prisma";
+import { AuthRequest } from "../middlewares/auth";
 
 // ✅ Resumen general de pagos (ingresos esperados vs cobrados)
 export const getResumenGeneral = async (req: Request, res: Response) => {
@@ -30,17 +31,27 @@ export const getResumenGeneral = async (req: Request, res: Response) => {
 export const getPagosPorPeriodo = async (req: Request, res: Response) => {
   try {
     const { year, month } = req.query;
+    const { user } = req as AuthRequest;
+    if (!user) return res.status(401).json({ message: "No token" });
 
     if (!year || !month) {
       return res.status(400).json({ error: "Debe proporcionar year y month" });
     }
 
+    const pagosScope =
+      user.rol === "propietario"
+        ? { contratos: { departamentos: { usuario_id: BigInt(user.userId) } } }
+        : user.rol === "inquilino"
+        ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
+        : {};
+
+    const inicio = new Date(Number(year), Number(month) - 1, 1);
+    const fin = new Date(Number(year), Number(month), 1);
+
     const pagos = await prisma.pagos.findMany({
       where: {
-        periodo: {
-          gte: new Date(`${year}-${month}-01`),
-          lt: new Date(`${year}-${month}-31`),
-        },
+        ...pagosScope,
+        periodo: { gte: inicio, lt: fin },
       },
       include: {
         contratos: {
@@ -50,10 +61,11 @@ export const getPagosPorPeriodo = async (req: Request, res: Response) => {
           },
         },
         estados_pago: true,
+        tipos_pago: true,
       },
+      orderBy: { periodo: "asc" },
     });
 
-    // Convertir Decimals a number en la respuesta
     const pagosConvertidos = pagos.map((p) => ({
       ...p,
       monto_esperado: p.monto_esperado.toNumber(),
@@ -70,12 +82,29 @@ export const getPagosPorPeriodo = async (req: Request, res: Response) => {
 // ✅ Pagos atrasados
 export const getPagosAtrasados = async (req: Request, res: Response) => {
   try {
+    const { user } = req as AuthRequest;
+    if (!user) return res.status(401).json({ message: "No token" });
+
     const hoy = new Date();
+    const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+
+    const pagosScope =
+      user.rol === "propietario"
+        ? { contratos: { departamentos: { usuario_id: BigInt(user.userId) } } }
+        : user.rol === "inquilino"
+        ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
+        : {};
+
+    const estadoPagado = await prisma.estados_pago.findFirst({
+      where: { nombre: { contains: "pagado", mode: "insensitive" } },
+    });
+    const pagadoId = estadoPagado?.id;
 
     const atrasados = await prisma.pagos.findMany({
       where: {
-        estado_id: { not: 2 }, // asumimos que 2 = pagado
-        periodo: { lt: hoy },
+        ...pagosScope,
+        ...(pagadoId !== undefined ? { estado_id: { not: pagadoId } } : {}),
+        periodo: { lt: inicioMes },
       },
       include: {
         contratos: {
@@ -85,10 +114,11 @@ export const getPagosAtrasados = async (req: Request, res: Response) => {
           },
         },
         estados_pago: true,
+        tipos_pago: true,
       },
+      orderBy: { periodo: "asc" },
     });
 
-    // Convertir Decimals a number
     const atrasadosConvertidos = atrasados.map((p) => ({
       ...p,
       monto_esperado: p.monto_esperado.toNumber(),
@@ -102,34 +132,174 @@ export const getPagosAtrasados = async (req: Request, res: Response) => {
   }
 };
 
-// ✅ Dashboard con métricas generales
+// ✅ Dashboard — métricas operativas del período actual
 export const getDashboard = async (req: Request, res: Response) => {
   try {
+    const { user } = req as AuthRequest;
+    if (!user) return res.status(401).json({ message: "No token" });
+
+    const hoy = new Date();
+    const en30dias = new Date(hoy);
+    en30dias.setDate(hoy.getDate() + 30);
+    const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    const finMes = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
+
+    // ── Scopes por rol ──────────────────────────────────────
+    const contratosScope =
+      user.rol === "propietario"
+        ? { inquilinos: { propietario_id: BigInt(user.userId) } }
+        : user.rol === "inquilino"
+        ? { inquilinos: { usuario_id: BigInt(user.userId) } }
+        : {};
+
+    const pagosScope =
+      user.rol === "propietario"
+        ? { contratos: { departamentos: { usuario_id: BigInt(user.userId) } } }
+        : user.rol === "inquilino"
+        ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
+        : {};
+
+    // ── Estado "pagado" dinámico (evita hardcodear ID) ──────
+    const estadoPagado = await prisma.estados_pago.findFirst({
+      where: { nombre: { contains: "pagado", mode: "insensitive" } },
+    });
+    const pagadoId = estadoPagado?.id;
+
+    // ── KPIs ────────────────────────────────────────────────
     const contratosActivos = await prisma.contratos.count({
-      where: { estado: "activo" },
+      where: { estado: "activo", ...contratosScope },
     });
 
-    const pagosPendientes = await prisma.pagos.count({
-      where: { estado_id: 1 }, // Suponiendo 1 = pendiente
+    const contratosPorVencer = await prisma.contratos.count({
+      where: {
+        estado: "activo",
+        fecha_fin: { gte: hoy, lte: en30dias },
+        ...contratosScope,
+      },
     });
 
-    const pagosAtrasados = await prisma.pagos.count({
-      where: { estado_id: 2 }, // Suponiendo 2 = atrasado
+    const pagosAtrasadosCount = await prisma.pagos.count({
+      where: {
+        ...pagosScope,
+        ...(pagadoId !== undefined ? { estado_id: { not: pagadoId } } : {}),
+        periodo: { lt: inicioMes },
+      },
     });
 
-    const ingresosTotales = await prisma.pagos.aggregate({
-      _sum: { monto_pagado: true },
+    const pagosPendientesMes = await prisma.pagos.count({
+      where: {
+        ...pagosScope,
+        ...(pagadoId !== undefined ? { estado_id: { not: pagadoId } } : {}),
+        periodo: { gte: inicioMes, lt: finMes },
+      },
+    });
+
+    const resumenMes = await prisma.pagos.aggregate({
+      _sum: { monto_pagado: true, monto_esperado: true },
+      where: { ...pagosScope, periodo: { gte: inicioMes, lt: finMes } },
+    });
+
+    // ── Alertas: contratos próximos a vencer ────────────────
+    const alertasContratos = await prisma.contratos.findMany({
+      where: {
+        estado: "activo",
+        fecha_fin: { gte: hoy, lte: en30dias },
+        ...contratosScope,
+      },
+      include: { inquilinos: true, departamentos: true },
+      take: 5,
+    });
+
+    // ── Alertas: pagos con atraso ───────────────────────────
+    const alertasPagos = await prisma.pagos.findMany({
+      where: {
+        ...pagosScope,
+        ...(pagadoId !== undefined ? { estado_id: { not: pagadoId } } : {}),
+        periodo: { lt: inicioMes },
+      },
+      include: {
+        contratos: { include: { inquilinos: true, departamentos: true } },
+        estados_pago: true,
+      },
+      orderBy: { periodo: "asc" },
+      take: 5,
     });
 
     res.json({
-      contratosActivos,
-      pagosPendientes,
-      pagosAtrasados,
-      ingresosTotales: ingresosTotales._sum.monto_pagado || 0,
+      contratos_activos: contratosActivos,
+      contratos_por_vencer: contratosPorVencer,
+      pagos_pendientes_mes: pagosPendientesMes,
+      pagos_atrasados: pagosAtrasadosCount,
+      ingreso_mes_actual: resumenMes._sum.monto_pagado?.toNumber() ?? 0,
+      esperado_mes_actual: resumenMes._sum.monto_esperado?.toNumber() ?? 0,
+      alertas: {
+        contratos_por_vencer: alertasContratos.map((c) => ({
+          id: String(c.id),
+          departamento: c.departamentos?.nombre ?? "",
+          inquilino: c.inquilinos
+            ? `${c.inquilinos.nombre} ${c.inquilinos.apellido}`
+            : "",
+          fecha_fin: c.fecha_fin,
+        })),
+        pagos_atrasados: alertasPagos.map((p) => ({
+          id: String(p.id),
+          periodo: p.periodo,
+          monto_esperado: p.monto_esperado.toNumber(),
+          monto_pagado: p.monto_pagado.toNumber(),
+          departamento: p.contratos?.departamentos?.nombre ?? "",
+          inquilino: p.contratos?.inquilinos
+            ? `${p.contratos.inquilinos.nombre} ${p.contratos.inquilinos.apellido}`
+            : "",
+          estado: p.estados_pago?.nombre ?? "",
+        })),
+      },
     });
   } catch (error) {
     console.error("[getDashboard] error:", error);
     res.status(500).json({ error: "Error al obtener dashboard" });
+  }
+};
+
+// ✅ Evolución mensual — esperado vs pagado (últimos N meses)
+export const getEvolucion = async (req: Request, res: Response) => {
+  try {
+    const { user } = req as AuthRequest;
+    if (!user) return res.status(401).json({ message: "No token" });
+
+    const meses = Math.min(Number(req.query.meses) || 6, 12);
+
+    const pagosScope =
+      user.rol === "propietario"
+        ? { contratos: { departamentos: { usuario_id: BigInt(user.userId) } } }
+        : user.rol === "inquilino"
+        ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
+        : {};
+
+    const hoy = new Date();
+    const resultado = [];
+
+    for (let i = meses - 1; i >= 0; i--) {
+      const inicio = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
+      const fin = new Date(hoy.getFullYear(), hoy.getMonth() - i + 1, 1);
+
+      const agg = await prisma.pagos.aggregate({
+        _sum: { monto_esperado: true, monto_pagado: true },
+        where: { ...pagosScope, periodo: { gte: inicio, lt: fin } },
+      });
+
+      resultado.push({
+        year: inicio.getFullYear(),
+        month: inicio.getMonth() + 1,
+        label: inicio.toLocaleString("es-AR", { month: "short" }),
+        esperado: agg._sum.monto_esperado?.toNumber() ?? 0,
+        pagado: agg._sum.monto_pagado?.toNumber() ?? 0,
+      });
+    }
+
+    res.json(resultado);
+  } catch (error) {
+    console.error("[getEvolucion] error:", error);
+    res.status(500).json({ error: "Error al obtener evolución" });
   }
 };
 
