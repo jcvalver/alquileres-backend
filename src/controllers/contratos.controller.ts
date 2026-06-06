@@ -21,6 +21,18 @@ function contratosScopeWhere(rol: UserRole, userId: string) {
   };
 }
 
+// Ordena contratos: primero los activos (más recientes primero), luego los demás (más recientes primero)
+function sortContratosByEstadoYFecha(contratos: any[]) {
+  return contratos.sort((a, b) => {
+    const pa = a.estado === "activo" ? 0 : 1;
+    const pb = b.estado === "activo" ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    const ta = a.creado_en ? new Date(a.creado_en).getTime() : 0;
+    const tb = b.creado_en ? new Date(b.creado_en).getTime() : 0;
+    return tb - ta; // más recientes primero
+  });
+}
+
 // ✅ Obtener todos los contratos (incluye inquilino y departamento)
 export const getContratos = async (req: Request, res: Response) => {
   try {
@@ -34,7 +46,8 @@ export const getContratos = async (req: Request, res: Response) => {
         inquilinos: true,
       },
     });
-    res.json(contratos);
+    const ordenados = sortContratosByEstadoYFecha(contratos);
+    res.json(ordenados);
   } catch (error) {
     console.error("[getContratos] error:", error);
     res.status(500).json({ error: "Error al obtener contratos" });
@@ -193,7 +206,8 @@ export const getContratosVigentes = async (req: Request, res: Response) => {
         departamentos: true,
       },
     });
-    res.json(contratos);
+    const ordenados = sortContratosByEstadoYFecha(contratos);
+    res.json(ordenados);
   } catch (error) {
     console.error("[getContratosVigentes] error:", error);
     res.status(500).json({ error: "Error al obtener contratos vigentes" });
@@ -221,7 +235,8 @@ export const getContratosVencidos = async (req: Request, res: Response) => {
         departamentos: true,
       },
     });
-    res.json(contratos);
+    const ordenados = sortContratosByEstadoYFecha(contratos);
+    res.json(ordenados);
   } catch (error) {
     console.error("[getContratosVencidos] error:", error);
     res.status(500).json({ error: "Error al obtener contratos vencidos" });
@@ -252,7 +267,8 @@ export const getContratosPorVencer = async (req: Request, res: Response) => {
         departamentos: true,
       },
     });
-    res.json(contratos);
+    const ordenados = sortContratosByEstadoYFecha(contratos);
+    res.json(ordenados);
   } catch (error) {
     console.error("[getContratosPorVencer] error:", error);
     res.status(500).json({ error: "Error al obtener contratos próximos a vencer" });

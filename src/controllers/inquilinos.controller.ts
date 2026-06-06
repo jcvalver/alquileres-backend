@@ -1,4 +1,5 @@
 import { Response } from "express";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { AuthRequest } from "../middlewares/auth";
 
@@ -17,6 +18,7 @@ export const getInquilinos = async (req: AuthRequest, res: Response) => {
 
     const inquilinos = await prisma.inquilinos.findMany({
       where,
+      orderBy: { creado_en: "desc" },
       select: {
         id: true,
         nombre: true,
@@ -159,6 +161,9 @@ export const deleteInquilino = async (req: AuthRequest, res: Response) => {
     res.json({ message: "Inquilino eliminado correctamente" });
   } catch (error) {
     console.error("[deleteInquilino] error:", error);
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      return res.status(409).json({ error: "No se puede eliminar el inquilino porque tiene contratos asociados." });
+    }
     res.status(500).json({ error: "Error al eliminar inquilino" });
   }
 };
