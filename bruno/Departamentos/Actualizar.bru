@@ -1,0 +1,22 @@
+meta {
+  name: Actualizar
+  type: http
+  seq: 4
+}
+
+put {
+  url: http://localhost:4000/api/departamentos/1
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "nombre": "Depto A-101 Actualizado",
+    "precio_mensual": 1300
+  }
+}

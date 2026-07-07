@@ -1,0 +1,25 @@
+meta {
+  name: Crear Departamento
+  type: http
+  seq: 2
+}
+
+post {
+  url: http://localhost:4000/api/departamentos
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "nombre": "Depto A-101",
+    "direccion": "Calle Principal 123",
+    "descripcion": "Departamento de 2 dormitorios",
+    "precio_mensual": 1200,
+    "estado_id": 1
+  }
+}

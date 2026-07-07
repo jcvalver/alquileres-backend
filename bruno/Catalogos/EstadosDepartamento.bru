@@ -1,0 +1,14 @@
+meta {
+  name: Estados Departamento
+  type: http
+  seq: 1
+}
+
+get {
+  url: http://localhost:4000/api/estados-departamento
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

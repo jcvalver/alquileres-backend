@@ -1,0 +1,24 @@
+meta {
+  name: Actualizar
+  type: http
+  seq: 4
+}
+
+put {
+  url: http://localhost:4000/api/propietarios/1
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "nombre": "Juan Pérez Actualizado",
+    "telefono": "555-5678",
+    "correo": "juan.nuevo@example.com",
+    "activo": true
+  }
+}

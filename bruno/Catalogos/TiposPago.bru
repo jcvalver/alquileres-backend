@@ -1,0 +1,14 @@
+meta {
+  name: Tipos Pago
+  type: http
+  seq: 4
+}
+
+get {
+  url: http://localhost:4000/api/tipos-pago
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

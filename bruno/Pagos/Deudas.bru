@@ -1,0 +1,14 @@
+meta {
+  name: Obtener Deudas
+  type: http
+  seq: 3
+}
+
+get {
+  url: http://localhost:4000/api/pagos/deudas
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

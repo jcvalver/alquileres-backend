@@ -1,0 +1,27 @@
+meta {
+  name: Crear Inquilino
+  type: http
+  seq: 2
+}
+
+post {
+  url: http://localhost:4000/api/inquilinos
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "nombre": "Juan",
+    "apellido": "Pérez",
+    "dni": "12345678",
+    "telefono": "987654321",
+    "correo": "juan@example.com",
+    "direccion": "Av. Siempreviva 123",
+    "propietario_id": 1
+  }
+}

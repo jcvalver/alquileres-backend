@@ -1,0 +1,14 @@
+meta {
+  name: Listar Contratos
+  type: http
+  seq: 1
+}
+
+get {
+  url: http://localhost:4000/api/contratos
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

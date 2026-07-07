@@ -1,0 +1,29 @@
+meta {
+  name: Crear Pago
+  type: http
+  seq: 2
+}
+
+post {
+  url: http://localhost:4000/api/pagos
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "contrato_id": 1,
+    "periodo": "2025-01-01",
+    "monto_esperado": 1200,
+    "monto_pagado": 1200,
+    "fecha_pago": "2025-01-05",
+    "estado_id": 1,
+    "tipo_pago_id": 1,
+    "metodo": "transferencia",
+    "notas": "Pago realizado a tiempo"
+  }
+}
