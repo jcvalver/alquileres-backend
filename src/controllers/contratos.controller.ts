@@ -7,7 +7,6 @@ function contratosScopeWhere(rol: UserRole, userId: string) {
   if (rol === "admin") return {};
   if (rol === "propietario") {
     return {
-      // ownership del contrato por el dueño del inquilino
       inquilinos: {
         propietario_id: userIdBig,
       },
@@ -22,10 +21,13 @@ function contratosScopeWhere(rol: UserRole, userId: string) {
 }
 
 // Ordena contratos: primero los activos (más recientes primero), luego los demás (más recientes primero)
+// Expects contratos to include estados_contrato relation
 function sortContratosByEstadoYFecha(contratos: any[]) {
   return contratos.sort((a, b) => {
-    const pa = a.estado === "activo" ? 0 : 1;
-    const pb = b.estado === "activo" ? 0 : 1;
+    const estadoA = a.estados_contrato?.nombre || "";
+    const estadoB = b.estados_contrato?.nombre || "";
+    const pa = estadoA === "activo" ? 0 : 1;
+    const pb = estadoB === "activo" ? 0 : 1;
     if (pa !== pb) return pa - pb;
     const ta = a.creado_en ? new Date(a.creado_en).getTime() : 0;
     const tb = b.creado_en ? new Date(b.creado_en).getTime() : 0;
@@ -44,6 +46,7 @@ export const getContratos = async (req: Request, res: Response) => {
       include: {
         departamentos: true,
         inquilinos: true,
+        estados_contrato: true,
       },
     });
     const ordenados = sortContratosByEstadoYFecha(contratos);
@@ -67,7 +70,7 @@ export const getContratoById = async (req: Request, res: Response) => {
         id: BigInt(id),
         ...contratosScopeWhere(user.rol, user.userId),
       },
-      include: { departamentos: true, inquilinos: true },
+      include: { departamentos: true, inquilinos: true, estados_contrato: true },
     });
 
     if (!contrato) {
@@ -88,24 +91,48 @@ export const createContrato = async (req: Request, res: Response) => {
 
     const { departamento_id, inquilino_id, fecha_inicio, fecha_fin, monto_mensual, dia_vencimiento } = req.body;
 
+    // Get propietario_id from inquilino or departamento ownership
+    let propietario_id: bigint | null = null;
+    const inquilino = await prisma.inquilinos.findFirst({
+      where: { id: BigInt(inquilino_id) },
+      select: { propietario_id: true },
+    });
+    if (inquilino) propietario_id = inquilino.propietario_id;
+
     // propietario: solo puede crear contratos sobre departamentos propios
     if (user.rol === "propietario") {
-      const dep = await prisma.departamentos.findFirst({
-        where: { id: BigInt(departamento_id), usuario_id: BigInt(user.userId) },
+      const prop = await prisma.propietarios.findFirst({
+        where: { usuario_id: BigInt(user.userId) },
         select: { id: true },
       });
-      if (!dep) return res.status(403).json({ message: "Sin permisos" });
+      if (prop) {
+        const dep = await prisma.departamentos.findFirst({
+          where: { id: BigInt(departamento_id), propietario_id: prop.id },
+          select: { id: true },
+        });
+        if (!dep) return res.status(403).json({ message: "Sin permisos" });
+      }
     }
+
+    // Get default estado_id for "activo"
+    const estadoActivo = await prisma.estados_contrato.findFirst({
+      where: { nombre: "ACTIVO" },
+      select: { id: true },
+    });
 
     const nuevo = await prisma.contratos.create({
       data: {
         departamento_id: BigInt(departamento_id),
         inquilino_id: BigInt(inquilino_id),
+        propietario_id,
         fecha_inicio: new Date(fecha_inicio),
         fecha_fin: fecha_fin ? new Date(fecha_fin) : null,
         monto_mensual,
         dia_vencimiento: dia_vencimiento || 5,
+        estado_id: estadoActivo?.id || 1, // Default to first estado if not found
+        creado_por: BigInt(user.userId),
       },
+      include: { departamentos: true, inquilinos: true, estados_contrato: true },
     });
 
     res.status(201).json(nuevo);
@@ -136,16 +163,28 @@ export const updateContrato = async (req: Request, res: Response) => {
       if (!exists) return res.status(403).json({ message: "Sin permisos" });
     }
 
+    const updateData: any = {
+      fecha_inicio: fecha_inicio ? new Date(fecha_inicio) : undefined,
+      fecha_fin: fecha_fin ? new Date(fecha_fin) : undefined,
+      monto_mensual,
+      dia_vencimiento,
+      actualizado_en: new Date(),
+    };
+
+    if (estado) {
+      const estadoRecord = await prisma.estados_contrato.findFirst({
+        where: { nombre: estado?.toUpperCase() },
+        select: { id: true },
+      });
+      if (estadoRecord) {
+        updateData.estado_id = estadoRecord.id;
+      }
+    }
+
     const actualizado = await prisma.contratos.update({
       where: { id: BigInt(id) },
-      data: {
-        fecha_inicio: fecha_inicio ? new Date(fecha_inicio) : undefined,
-        fecha_fin: fecha_fin ? new Date(fecha_fin) : undefined,
-        monto_mensual,
-        dia_vencimiento,
-        estado,
-        actualizado_en: new Date(),
-      },
+      data: updateData,
+      include: { departamentos: true, inquilinos: true, estados_contrato: true },
     });
 
     res.json(actualizado);
@@ -192,18 +231,25 @@ export const getContratosVigentes = async (req: Request, res: Response) => {
     const { user } = req as AuthRequest;
     if (!user) return res.status(401).json({ message: "No token" });
 
+    // Get estado_id for "activo"
+    const estadoActivo = await prisma.estados_contrato.findFirst({
+      where: { nombre: "ACTIVO" },
+      select: { id: true },
+    });
+
     const contratos = await prisma.contratos.findMany({
       where: {
         OR: [
           { fecha_fin: null },
           { fecha_fin: { gte: hoy } },
         ],
-        estado: "activo",
+        estado_id: estadoActivo?.id,
         ...contratosScopeWhere(user.rol, user.userId),
       },
       include: {
         inquilinos: true,
         departamentos: true,
+        estados_contrato: true,
       },
     });
     const ordenados = sortContratosByEstadoYFecha(contratos);
@@ -222,17 +268,24 @@ export const getContratosVencidos = async (req: Request, res: Response) => {
     const { user } = req as AuthRequest;
     if (!user) return res.status(401).json({ message: "No token" });
 
+    // Get estado_id for "activo"
+    const estadoActivo = await prisma.estados_contrato.findFirst({
+      where: { nombre: "ACTIVO" },
+      select: { id: true },
+    });
+
     const contratos = await prisma.contratos.findMany({
       where: {
         OR: [
           { fecha_fin: { lt: hoy } },
-          { estado: { not: "activo" } },
+          { estado_id: { not: estadoActivo?.id } },
         ],
         ...contratosScopeWhere(user.rol, user.userId),
       },
       include: {
         inquilinos: true,
         departamentos: true,
+        estados_contrato: true,
       },
     });
     const ordenados = sortContratosByEstadoYFecha(contratos);
@@ -253,18 +306,25 @@ export const getContratosPorVencer = async (req: Request, res: Response) => {
     const { user } = req as AuthRequest;
     if (!user) return res.status(401).json({ message: "No token" });
 
+    // Get estado_id for "activo"
+    const estadoActivo = await prisma.estados_contrato.findFirst({
+      where: { nombre: "ACTIVO" },
+      select: { id: true },
+    });
+
     const contratos = await prisma.contratos.findMany({
       where: {
         fecha_fin: {
           gte: hoy,
           lte: limite,
         },
-        estado: "activo",
+        estado_id: estadoActivo?.id,
         ...contratosScopeWhere(user.rol, user.userId),
       },
       include: {
         inquilinos: true,
         departamentos: true,
+        estados_contrato: true,
       },
     });
     const ordenados = sortContratosByEstadoYFecha(contratos);
@@ -285,13 +345,19 @@ export const getResumenContratos = async (req: Request, res: Response) => {
 
     const scope = contratosScopeWhere(user.rol, user.userId);
 
+    // Get estado_id for "activo"
+    const estadoActivo = await prisma.estados_contrato.findFirst({
+      where: { nombre: "ACTIVO" },
+      select: { id: true },
+    });
+
     const activos = await prisma.contratos.count({
       where: {
         OR: [
           { fecha_fin: null },
           { fecha_fin: { gte: hoy } },
         ],
-        estado: "activo",
+        estado_id: estadoActivo?.id,
         ...scope,
       },
     });
@@ -300,7 +366,7 @@ export const getResumenContratos = async (req: Request, res: Response) => {
       where: {
         OR: [
           { fecha_fin: { lt: hoy } },
-          { estado: { not: "activo" } },
+          { estado_id: { not: estadoActivo?.id } },
         ],
         ...scope,
       },
@@ -314,3 +380,4 @@ export const getResumenContratos = async (req: Request, res: Response) => {
     res.status(500).json({ error: "Error al generar resumen de contratos" });
   }
 };
+

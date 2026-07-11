@@ -40,7 +40,7 @@ export const getPagosPorPeriodo = async (req: Request, res: Response) => {
 
     const pagosScope =
       user.rol === "propietario"
-        ? { contratos: { departamentos: { usuario_id: BigInt(user.userId) } } }
+        ? { contratos: { departamentos: { propietario_id: BigInt(user.userId) } } }
         : user.rol === "inquilino"
         ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
         : {};
@@ -90,13 +90,13 @@ export const getPagosAtrasados = async (req: Request, res: Response) => {
 
     const pagosScope =
       user.rol === "propietario"
-        ? { contratos: { departamentos: { usuario_id: BigInt(user.userId) } } }
+        ? { contratos: { departamentos: { propietario_id: BigInt(user.userId) } } }
         : user.rol === "inquilino"
         ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
         : {};
 
     const estadoPagado = await prisma.estados_pago.findFirst({
-      where: { nombre: { contains: "pagado", mode: "insensitive" } },
+      where: { nombre: "PAGADO" },
     });
     const pagadoId = estadoPagado?.id;
 
@@ -147,32 +147,38 @@ export const getDashboard = async (req: Request, res: Response) => {
     // ── Scopes por rol ──────────────────────────────────────
     const contratosScope =
       user.rol === "propietario"
-        ? { inquilinos: { propietario_id: BigInt(user.userId) } }
+        ? { departamentos: { propietario_id: BigInt(user.userId) } }
         : user.rol === "inquilino"
         ? { inquilinos: { usuario_id: BigInt(user.userId) } }
         : {};
 
     const pagosScope =
       user.rol === "propietario"
-        ? { contratos: { departamentos: { usuario_id: BigInt(user.userId) } } }
+        ? { contratos: { departamentos: { propietario_id: BigInt(user.userId) } } }
         : user.rol === "inquilino"
         ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
         : {};
 
     // ── Estado "pagado" dinámico (evita hardcodear ID) ──────
     const estadoPagado = await prisma.estados_pago.findFirst({
-      where: { nombre: { contains: "pagado", mode: "insensitive" } },
+      where: { nombre: "PAGADO" },
     });
     const pagadoId = estadoPagado?.id;
 
     // ── KPIs ────────────────────────────────────────────────
+    // Get estado_id for "activo"
+    const estadoActivo = await prisma.estados_contrato.findFirst({
+      where: { nombre: "ACTIVO" },
+    });
+    const activoId = estadoActivo?.id;
+
     const contratosActivos = await prisma.contratos.count({
-      where: { estado: "activo", ...contratosScope },
+      where: { estado_id: activoId, ...contratosScope },
     });
 
     const contratosPorVencer = await prisma.contratos.count({
       where: {
-        estado: "activo",
+        estado_id: activoId,
         fecha_fin: { gte: hoy, lte: en30dias },
         ...contratosScope,
       },
@@ -202,7 +208,7 @@ export const getDashboard = async (req: Request, res: Response) => {
     // ── Alertas: contratos próximos a vencer ────────────────
     const alertasContratos = await prisma.contratos.findMany({
       where: {
-        estado: "activo",
+        estado_id: activoId,
         fecha_fin: { gte: hoy, lte: en30dias },
         ...contratosScope,
       },
@@ -270,7 +276,7 @@ export const getEvolucion = async (req: Request, res: Response) => {
 
     const pagosScope =
       user.rol === "propietario"
-        ? { contratos: { departamentos: { usuario_id: BigInt(user.userId) } } }
+        ? { contratos: { departamentos: { propietario_id: BigInt(user.userId) } } }
         : user.rol === "inquilino"
         ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
         : {};
@@ -306,8 +312,13 @@ export const getEvolucion = async (req: Request, res: Response) => {
 // ✅ Contratos activos
 export const getContratosActivos = async (req: Request, res: Response) => {
   try {
+    // Get estado_id for "activo"
+    const estadoActivo = await prisma.estados_contrato.findFirst({
+      where: { nombre: "ACTIVO" },
+    });
+
     const contratos = await prisma.contratos.findMany({
-      where: { estado: "activo" },
+      where: { estado_id: estadoActivo?.id },
       include: {
         inquilinos: true,
         departamentos: true,

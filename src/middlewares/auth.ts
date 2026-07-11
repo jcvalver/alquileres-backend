@@ -10,6 +10,7 @@ export interface JwtUser {
   email: string;
   rol: UserRole;
   inquilinoId?: string | null;
+  propietarioId?: string | null;
 }
 
 export interface AuthRequest extends Request {

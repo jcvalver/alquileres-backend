@@ -13,7 +13,7 @@ export async function register(req: Request, res: Response) {
     // If Authorization is present and valid, allow admin to set rol.
     // Otherwise treat as public self-registration with restricted defaults.
     let requestedRol = (rol as string | undefined)?.toLowerCase();
-    let effectiveRol: any = "propietario";
+    let effectiveRol: string = "propietario";
 
     const authHeader = req.headers.authorization;
     if (authHeader?.startsWith("Bearer ")) {
@@ -37,10 +37,23 @@ export async function register(req: Request, res: Response) {
       effectiveRol = "propietario";
     }
 
+    // Get role_id from role name
+    const roleRecord = await prisma.roles.findUnique({
+      where: { nombre: effectiveRol.toUpperCase() },
+    });
+    if (!roleRecord) {
+      return res.status(400).json({ message: `Rol inválido: ${effectiveRol}` });
+    }
+
     const password_hash = await bcrypt.hash(password, 10);
 
     const user = await prisma.usuarios.create({
-      data: { nombre, email, password_hash, rol: effectiveRol },
+      data: {
+        nombre,
+        email,
+        password_hash,
+        rol_id: roleRecord.id,
+      },
     });
 
     // Optional linkage: if admin creates an inquilino user, allow providing inquilino_id to link.
@@ -51,9 +64,14 @@ export async function register(req: Request, res: Response) {
       });
     }
 
-    res.status(201).json({ id: String(user.id), nombre: user.nombre, email: user.email, rol: user.rol });
+    res.status(201).json({
+      id: String(user.id),
+      nombre: user.nombre,
+      email: user.email,
+      rol: effectiveRol,
+    });
   } catch (error: any) {
-    console.error("Error en registro:", error); // log completo
+    console.error("Error en registro:", error);
     res.status(500).json({ message: error.message, stack: error.stack });
   }
 }
@@ -61,20 +79,32 @@ export async function register(req: Request, res: Response) {
 export async function login(req: Request, res: Response) {
   try {
     const { email, password } = req.body;
-    const user = await prisma.usuarios.findUnique({ where: { email }});
+    const user = await prisma.usuarios.findUnique({
+      where: { email },
+      include: {
+        roles: true,
+        inquilinos_inquilinos_usuario_idTousuarios: true,
+        propietarios_propietarios_usuario_idTousuarios: true,
+      },
+    });
     if (!user) return res.status(401).json({ message: "Credenciales inválidas" });
 
     const valid = await bcrypt.compare(password, user.password_hash);
     if (!valid) return res.status(401).json({ message: "Credenciales inválidas" });
 
-    // If the user is a tenant (inquilino), resolve its business entity id to enable scoped access.
+    // Get role name (normalize to lowercase for JWT, stored as UPPERCASE in DB)
+    const rolNombre = (user.roles?.nombre || "PROPIETARIO").toLowerCase();
+
+    // Get associated business entities based on role
     let inquilinoId: string | null = null;
-    if (user.rol === "inquilino") {
-      const inq = await prisma.inquilinos.findFirst({
-        where: { usuario_id: user.id },
-        select: { id: true },
-      });
-      inquilinoId = inq ? String(inq.id) : null;
+    let propietarioId: string | null = null;
+
+    if (user.inquilinos_inquilinos_usuario_idTousuarios) {
+      inquilinoId = String(user.inquilinos_inquilinos_usuario_idTousuarios.id);
+    }
+
+    if (user.propietarios_propietarios_usuario_idTousuarios) {
+      propietarioId = String(user.propietarios_propietarios_usuario_idTousuarios.id);
     }
 
     const secret = process.env.JWT_SECRET as string;
@@ -82,8 +112,9 @@ export async function login(req: Request, res: Response) {
       {
         userId: String(user.id),
         email: user.email,
-        rol: user.rol,
+        rol: rolNombre,
         inquilinoId,
+        propietarioId,
       },
       secret,
       { expiresIn: "8h" }
@@ -95,8 +126,9 @@ export async function login(req: Request, res: Response) {
         id: String(user.id),
         nombre: user.nombre,
         email: user.email,
-        rol: user.rol,
+        rol: rolNombre,
         inquilinoId,
+        propietarioId,
       },
     });
   } catch (err) {

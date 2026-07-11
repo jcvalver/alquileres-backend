@@ -17,16 +17,16 @@ export const getPagos = async (req: Request, res: Response) => {
     const where: any = {};
     // Role scoping
     if (user?.rol === "propietario") {
-      where.contratos = { departamentos: { usuario_id: BigInt(user.userId) } };
+      where.contratos = { departamento: { propietario: { usuario_id: BigInt(user.userId) } } };
     } else if (user?.rol === "inquilino") {
       // inquilino: scope por su cuenta asociada en inquilinos.usuario_id
-      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
+      where.contratos = { inquilino: { usuario_id: BigInt(user.userId) } };
     }
 
     const pagos = await prisma.pagos.findMany({
       where,
       include: {
-        contratos:{
+        contratos: {
           include: {
             inquilinos: true,       // 🔹 Agrega datos del inquilino
             departamentos: true,    // 🔹 Agrega datos del departamento
@@ -51,9 +51,9 @@ export const getPagoById = async (req: Request, res: Response) => {
 
     const where: any = { id: BigInt(id) };
     if (user?.rol === "propietario") {
-      where.contratos = { departamentos: { usuario_id: BigInt(user.userId) } };
+      where.contratos = { departamento: { propietario: { usuario_id: BigInt(user.userId) } } };
     } else if (user?.rol === "inquilino") {
-      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
+      where.contratos = { inquilino: { usuario_id: BigInt(user.userId) } };
     }
 
     const pago = await prisma.pagos.findUnique({
@@ -283,9 +283,9 @@ export const getPagosByContrato = async (req: Request, res: Response) => {
 
     const where: any = { contrato_id: BigInt(contratoId) };
     if (user?.rol === "propietario") {
-      where.contratos = { departamentos: { usuario_id: BigInt(user.userId) } };
+      where.contratos = { departamento: { propietario: { usuario_id: BigInt(user.userId) } } };
     } else if (user?.rol === "inquilino") {
-      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
+      where.contratos = { inquilino: { usuario_id: BigInt(user.userId) } };
     }
 
     const pagos = await prisma.pagos.findMany({
@@ -308,9 +308,9 @@ export const getDeudas = async (_req: Request, res: Response) => {
 
     const scope: any = {};
     if (user?.rol === "propietario") {
-      scope.contratos = { departamentos: { usuario_id: BigInt(user.userId) } };
+      scope.contratos = { departamento: { propietario: { usuario_id: BigInt(user.userId) } } };
     } else if (user?.rol === "inquilino") {
-      scope.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
+      scope.contratos = { inquilino: { usuario_id: BigInt(user.userId) } };
     }
 
     const deudas = await prisma.pagos.findMany({
@@ -383,9 +383,9 @@ export const getPagosAgrupadosPorContrato = async (req: Request, res: Response) 
 
     const where: any = {};
     if (user?.rol === "propietario") {
-      where.departamentos = { usuario_id: BigInt(user.userId) };
+      where.propietario = { usuario_id: BigInt(user.userId) };
     } else if (user?.rol === "inquilino") {
-      where.inquilinos = { usuario_id: BigInt(user.userId) };
+      where.inquilino = { usuario_id: BigInt(user.userId) };
     }
 
     const contratos = await prisma.contratos.findMany({
@@ -414,20 +414,20 @@ export const getPagosAgrupadosPorContrato = async (req: Request, res: Response) 
       pagos: c.pagos.map((p) => ({
         id: p.id,
         periodo: p.periodo,
-        fecha_pago:p.fecha_pago,
+        fecha_pago: p.fecha_pago,
         monto_esperado: Number(p.monto_esperado),
         monto_pagado: Number(p.monto_pagado),
-        estados_pago: p.estados_pago ? {id:p.estados_pago.id, nombre: p.estados_pago.nombre } : null,
-        tipos_pago: p.tipos_pago ? {id:p.tipos_pago.id, nombre: p.tipos_pago.nombre } : null,
+        estado: p.estados_pago ? { id: p.estados_pago.id, nombre: p.estados_pago.nombre } : null,
+        tipo_pago: p.tipos_pago ? { id: p.tipos_pago.id, nombre: p.tipos_pago.nombre } : null,
         comprobante_pago: p.comprobante_pago ? String(p.comprobante_pago).replace(/\\\\/g, '/') : null,
         comprobante_url: p.comprobante_pago
           ? `${req.protocol}://${req.get("host") || `localhost:${process.env.PORT || 4000}`}/${String(p.comprobante_pago).replace(/\\\\/g, '/')}`
           : null,
-         recibo_pago: p.recibo_pago ? String(p.recibo_pago).replace(/\\\\/g, '/') : null,
-         recibo_url: p.recibo_pago
-           ? `${req.protocol}://${req.get("host") || `localhost:${process.env.PORT || 4000}`}/${String(p.recibo_pago).replace(/\\\\/g, '/')}`
-           : null,
-        notas:p.notas
+        recibo_pago: p.recibo_pago ? String(p.recibo_pago).replace(/\\\\/g, '/') : null,
+        recibo_url: p.recibo_pago
+          ? `${req.protocol}://${req.get("host") || `localhost:${process.env.PORT || 4000}`}/${String(p.recibo_pago).replace(/\\\\/g, '/')}`
+          : null,
+        notas: p.notas,
       })),
     }));
 

@@ -6,11 +6,8 @@ import { prisma } from "../prisma";
 export const getUsers = async (_req: Request, res: Response) => {
   try {
     const users = await prisma.usuarios.findMany({
-      select: {
-        id: true,
-        nombre: true,
-        email: true,
-        rol: true,
+      include: {
+        roles: true,
       },
     });
     res.json(users);
@@ -25,11 +22,8 @@ export const getUserById = async (req: Request, res: Response) => {
     const { id } = req.params;
     const user = await prisma.usuarios.findUnique({
       where: { id: BigInt(id) },
-      select: {
-        id: true,
-        nombre: true,
-        email: true,
-        rol: true,
+      include: {
+        roles: true,
       },
     });
 
@@ -53,11 +47,14 @@ export const updateUser = async (req: Request, res: Response) => {
     };
 
     if (rol) {
-      const r = String(rol).toLowerCase();
-      if (!["admin", "propietario", "inquilino"].includes(r)) {
+      // Buscar el rol por nombre
+      const roleObj = await prisma.roles.findFirst({
+        where: { nombre: String(rol).toUpperCase() },
+      });
+      if (!roleObj) {
         return res.status(400).json({ message: "Rol inválido" });
       }
-      data.rol = r;
+      data.rol_id = roleObj.id;
     }
 
     if (password) {
@@ -67,17 +64,14 @@ export const updateUser = async (req: Request, res: Response) => {
     const updated = await prisma.usuarios.update({
       where: { id: BigInt(id) },
       data,
-      select: {
-        id: true,
-        nombre: true,
-        email: true,
-        rol: true,
+      include: {
+        roles: true,
       },
     });
 
     // Optional linkage management: set usuario_id on inquilinos record
     // If rol is inquilino and inquilino_id provided, link it.
-    if (updated.rol === "inquilino" && inquilino_id) {
+    if (updated.roles?.nombre === "inquilino" && inquilino_id) {
       await prisma.inquilinos.update({
         where: { id: BigInt(inquilino_id) },
         data: { usuario_id: BigInt(id) },

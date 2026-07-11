@@ -10,9 +10,15 @@ export const getMiDepartamentoActual = async (req: Request, res: Response) => {
     if (!user) return res.status(401).json({ message: "No token" });
     if (user.rol !== "inquilino") return res.status(403).json({ message: "Sin permisos" });
 
+    // Get estado_id for "activo" contratos
+    const estadoActivo = await prisma.estados_contrato.findFirst({
+      where: { nombre: "ACTIVO" },
+      select: { id: true },
+    });
+
     const contrato = await prisma.contratos.findFirst({
       where: {
-        estado: "activo",
+        estado_id: estadoActivo?.id,
         inquilinos: {
           usuario_id: BigInt(user.userId),
         },
@@ -20,7 +26,7 @@ export const getMiDepartamentoActual = async (req: Request, res: Response) => {
       orderBy: { fecha_inicio: "desc" },
       include: {
         departamentos: {
-          include: { usuarios: true },
+          include: { propietarios: true },
         },
       },
     });
@@ -42,19 +48,44 @@ export const createDepartamento = async (req: Request, res: Response) => {
     const { user } = req as AuthRequest;
     if (!user) return res.status(401).json({ message: "No token" });
 
-    const { usuario_id, nombre, direccion, descripcion, precio_mensual, estado } = req.body;
+    const { propietario_id, nombre, direccion, descripcion, precio_mensual, estado } = req.body;
 
-    const ownerId = usuario_id != null ? BigInt(usuario_id) : BigInt(user.userId);
+    // Resolve propietario_id: if provided use it, else use current user
+    let ownerId: bigint | null = propietario_id ? BigInt(propietario_id) : null;
+    if (!ownerId && user.rol === "propietario") {
+      // Get propietario_id for current user
+      const prop = await prisma.propietarios.findFirst({
+        where: { usuario_id: BigInt(user.userId) },
+        select: { id: true },
+      });
+      ownerId = prop?.id || null;
+    }
+
+    if (!ownerId) {
+      return res.status(400).json({ error: "propietario_id es requerido" });
+    }
+
+    // Resolve estado_id: use provided estado string to find id, default to "disponible"
+    const estadoNombre = estado || "disponible";
+    const estadoRecord = await prisma.estados_departamento.findFirst({
+      where: { nombre: estadoNombre?.toUpperCase() },
+      select: { id: true },
+    });
+    if (!estadoRecord) {
+      return res.status(400).json({ error: `Estado '${estadoNombre}' no encontrado` });
+    }
 
     const departamento = await prisma.departamentos.create({
       data: {
-        usuario_id: ownerId,
+        propietario_id: ownerId,
         nombre,
         direccion,
         descripcion,
         precio_mensual,
-        estado: estado || "disponible",
+        estado_id: estadoRecord.id,
+        creado_por: BigInt(user.userId),
       },
+      include: { propietarios: true, estados_departamento: true },
     });
 
     res.json(departamento);
@@ -70,13 +101,32 @@ export const getDepartamentos = async (req: Request, res: Response) => {
     const { user } = req as AuthRequest;
     if (!user) return res.status(401).json({ message: "No token" });
 
+    let where: any = {};
+    if (user.rol === "propietario") {
+      // Get propietario_id for current user
+      const prop = await prisma.propietarios.findFirst({
+        where: { usuario_id: BigInt(user.userId) },
+        select: { id: true },
+      });
+      if (prop) {
+        where.propietario_id = prop.id;
+      }
+    }
+
+    // Get estado_id for "activo" contratos
+    const estadoActivo = await prisma.estados_contrato.findFirst({
+      where: { nombre: "ACTIVO" },
+      select: { id: true },
+    });
+
     const departamentos = await prisma.departamentos.findMany({
-      where: user.rol === "propietario" ? { usuario_id: BigInt(user.userId) } : {},
+      where,
       orderBy: { creado_en: "desc" },
       include: {
-        usuarios: true,
+        propietarios: true,
+        estados_departamento: true,
         contratos: {
-          where: { estado: "activo" },
+          where: estadoActivo?.id ? { estado_id: estadoActivo.id } : {},
           select: { id: true },
           take: 1,
         },
@@ -103,12 +153,20 @@ export const getDepartamentoById = async (req: Request, res: Response) => {
     const { user } = req as AuthRequest;
     if (!user) return res.status(401).json({ message: "No token" });
 
+    let where: any = { id: BigInt(id) };
+    if (user.rol === "propietario") {
+      const prop = await prisma.propietarios.findFirst({
+        where: { usuario_id: BigInt(user.userId) },
+        select: { id: true },
+      });
+      if (prop) {
+        where.propietario_id = prop.id;
+      }
+    }
+
     const departamento = await prisma.departamentos.findFirst({
-      where: {
-        id: BigInt(id),
-        ...(user.rol === "propietario" ? { usuario_id: BigInt(user.userId) } : {}),
-      },
-      include: { usuarios: true },
+      where,
+      include: { propietarios: true, estados_departamento: true },
     });
 
     if (!departamento) {
@@ -126,29 +184,45 @@ export const getDepartamentoById = async (req: Request, res: Response) => {
 export const updateDepartamento = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { usuario_id, nombre, direccion, descripcion, precio_mensual, estado } = req.body;
+    const { propietario_id, nombre, direccion, descripcion, precio_mensual, estado } = req.body;
 
     const { user } = req as AuthRequest;
     if (!user) return res.status(401).json({ message: "No token" });
 
     if (user.rol === "propietario") {
-      const exists = await prisma.departamentos.findFirst({
-        where: { id: BigInt(id), usuario_id: BigInt(user.userId) },
+      const prop = await prisma.propietarios.findFirst({
+        where: { usuario_id: BigInt(user.userId) },
         select: { id: true },
       });
-      if (!exists) return res.status(403).json({ message: "Sin permisos" });
+      if (prop) {
+        const exists = await prisma.departamentos.findFirst({
+          where: { id: BigInt(id), propietario_id: prop.id },
+          select: { id: true },
+        });
+        if (!exists) return res.status(403).json({ message: "Sin permisos" });
+      }
+    }
+
+    const updateData: any = { nombre, direccion, descripcion, precio_mensual };
+
+    if (propietario_id) {
+      updateData.propietario_id = BigInt(propietario_id);
+    }
+
+    if (estado) {
+      const estadoRecord = await prisma.estados_departamento.findFirst({
+        where: { nombre: estado?.toUpperCase() },
+        select: { id: true },
+      });
+      if (estadoRecord) {
+        updateData.estado_id = estadoRecord.id;
+      }
     }
 
     const departamento = await prisma.departamentos.update({
       where: { id: BigInt(id) },
-      data: {
-        ...(usuario_id != null ? { usuario_id: BigInt(usuario_id) } : {}),
-        nombre,
-        direccion,
-        descripcion,
-        precio_mensual,
-        estado,
-      },
+      data: updateData,
+      include: { propietarios: true, estados_departamento: true },
     });
 
     res.json(departamento);
@@ -167,11 +241,17 @@ export const deleteDepartamento = async (req: Request, res: Response) => {
     if (!user) return res.status(401).json({ message: "No token" });
 
     if (user.rol === "propietario") {
-      const exists = await prisma.departamentos.findFirst({
-        where: { id: BigInt(id), usuario_id: BigInt(user.userId) },
+      const prop = await prisma.propietarios.findFirst({
+        where: { usuario_id: BigInt(user.userId) },
         select: { id: true },
       });
-      if (!exists) return res.status(403).json({ message: "Sin permisos" });
+      if (prop) {
+        const exists = await prisma.departamentos.findFirst({
+          where: { id: BigInt(id), propietario_id: prop.id },
+          select: { id: true },
+        });
+        if (!exists) return res.status(403).json({ message: "Sin permisos" });
+      }
     }
 
     await prisma.departamentos.delete({
@@ -187,3 +267,4 @@ export const deleteDepartamento = async (req: Request, res: Response) => {
     res.status(500).json({ error: "Error al eliminar departamento" });
   }
 };
+

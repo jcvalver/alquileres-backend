@@ -4,7 +4,7 @@ import { prisma } from "../prisma";
 // ✅ Obtener todos los tipos de pago
 export const getTiposPago = async (req: Request, res: Response) => {
   try {
-    const tipos = await prisma.tiposPago.findMany({
+    const tipos = await prisma.tipos_pago.findMany({
       orderBy: { id: "asc" },
     });
     res.json(tipos);
@@ -18,7 +18,7 @@ export const getTiposPago = async (req: Request, res: Response) => {
 export const getTipoPagoById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const tipo = await prisma.tiposPago.findUnique({
+    const tipo = await prisma.tipos_pago.findUnique({
       where: { id: Number(id) },
     });
 
@@ -38,7 +38,7 @@ export const createTipoPago = async (req: Request, res: Response) => {
   try {
     const { nombre, descripcion } = req.body;
 
-    const nuevo = await prisma.tiposPago.create({
+    const nuevo = await prisma.tipos_pago.create({
       data: { nombre, descripcion },
     });
 
@@ -59,7 +59,7 @@ export const updateTipoPago = async (req: Request, res: Response) => {
     const { id } = req.params;
     const { nombre, descripcion } = req.body;
 
-    const actualizado = await prisma.tiposPago.update({
+    const actualizado = await prisma.tipos_pago.update({
       where: { id: Number(id) },
       data: { nombre, descripcion },
     });
@@ -82,7 +82,7 @@ export const deleteTipoPago = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
-    await prisma.tiposPago.delete({
+    await prisma.tipos_pago.delete({
       where: { id: Number(id) },
     });
 

@@ -7,122 +7,202 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model contratos {
+  id               BigInt           @id @default(autoincrement())
+  departamento_id  BigInt
+  inquilino_id     BigInt
+  fecha_inicio     DateTime         @db.Date
+  fecha_fin        DateTime?        @db.Date
+  monto_mensual    Decimal          @db.Decimal(12, 2)
+  dia_vencimiento  Int              @default(5)
+  creado_en        DateTime         @default(now()) @db.Timestamp(6)
+  actualizado_en   DateTime         @default(now()) @db.Timestamp(6)
+  propietario_id   BigInt?
+  creado_por       BigInt?
+  activo           Boolean?         @default(true)
+  estado_id        Int
+  departamentos    departamentos    @relation(fields: [departamento_id], references: [id], onUpdate: NoAction)
+  inquilinos       inquilinos       @relation(fields: [inquilino_id], references: [id], onUpdate: NoAction)
+  usuarios         usuarios?        @relation(fields: [creado_por], references: [id], onUpdate: NoAction, map: "fk_contrato_creado_por")
+  estados_contrato estados_contrato @relation(fields: [estado_id], references: [id], onUpdate: NoAction, map: "fk_contrato_estado")
+  propietarios     propietarios?    @relation(fields: [propietario_id], references: [id], onUpdate: NoAction, map: "fk_contrato_propietario")
+  pagos            pagos[]
+
+  @@index([activo], map: "idx_contratos_activo")
+  @@index([creado_por], map: "idx_contratos_creado_por")
+  @@index([departamento_id], map: "idx_contratos_dep")
+  @@index([estado_id], map: "idx_contratos_estado_id")
+  @@index([inquilino_id], map: "idx_contratos_inq")
+  @@index([propietario_id], map: "idx_contratos_propietario_id")
+}
+
+model departamentos {
+  id                   BigInt               @id @default(autoincrement())
+  nombre               String               @db.VarChar(120)
+  direccion            String?              @db.VarChar(255)
+  descripcion          String?
+  precio_mensual       Decimal              @default(0) @db.Decimal(12, 2)
+  creado_en            DateTime             @default(now()) @db.Timestamp(6)
+  actualizado_en       DateTime             @default(now()) @db.Timestamp(6)
+  propietario_id       BigInt?
+  creado_por           BigInt?
+  estado_id            Int
+  activo               Boolean?             @default(true)
+  contratos            contratos[]
+  usuarios             usuarios?            @relation(fields: [creado_por], references: [id], onUpdate: NoAction, map: "fk_departamento_creado_por")
+  estados_departamento estados_departamento @relation(fields: [estado_id], references: [id], onUpdate: NoAction, map: "fk_departamento_estado")
+  propietarios         propietarios?        @relation(fields: [propietario_id], references: [id], onUpdate: NoAction, map: "fk_departamento_propietario")
+
+  @@index([activo, estado_id], map: "idx_departamentos_activo_estado")
+  @@index([creado_por], map: "idx_departamentos_creado_por")
+  @@index([estado_id], map: "idx_departamentos_estado_id")
+  @@index([propietario_id], map: "idx_departamentos_propietario_id")
+}
+
+model estados_contrato {
+  id          Int         @id @default(autoincrement())
+  nombre      String      @unique @db.VarChar(50)
+  descripcion String?
+  color_hex   String?     @db.VarChar(7)
+  orden       Int         @default(0)
+  contratos   contratos[]
+}
+
+model estados_departamento {
+  id            Int             @id @default(autoincrement())
+  nombre        String          @unique @db.VarChar(50)
+  descripcion   String?
+  color_hex     String?         @db.VarChar(7)
+  orden         Int             @default(0)
+  departamentos departamentos[]
+}
+
+model estados_pago {
+  id             Int      @id @default(autoincrement())
+  nombre         String   @unique @db.VarChar(50)
+  descripcion    String?
+  color_hex      String?  @db.VarChar(7)
+  orden          Int      @default(0)
+  creado_en      DateTime @default(now()) @db.Timestamptz(6)
+  actualizado_en DateTime @default(now()) @db.Timestamptz(6)
+  pagos          pagos[]
+}
+
+model inquilinos {
+  id                                       BigInt        @id @default(autoincrement())
+  nombre                                   String        @db.VarChar(120)
+  apellido                                 String?       @db.VarChar(120)
+  dni                                      String        @unique @db.VarChar(20)
+  telefono                                 String?       @db.VarChar(20)
+  correo                                   String?       @unique @db.VarChar(120)
+  direccion                                String?       @db.VarChar(255)
+  creado_en                                DateTime      @default(now()) @db.Timestamp(6)
+  actualizado_en                           DateTime      @default(now()) @db.Timestamp(6)
+  usuario_id                               BigInt?       @unique
+  propietario_id                           BigInt?
+  creado_por                               BigInt?
+  activo                                   Boolean?      @default(true)
+  contratos                                contratos[]
+  usuarios_inquilinos_creado_porTousuarios usuarios?     @relation("inquilinos_creado_porTousuarios", fields: [creado_por], references: [id], onUpdate: NoAction, map: "fk_inquilino_creado_por")
+  propietarios                             propietarios? @relation(fields: [propietario_id], references: [id], onUpdate: NoAction, map: "fk_inquilino_propietario")
+  usuarios_inquilinos_usuario_idTousuarios usuarios?     @relation("inquilinos_usuario_idTousuarios", fields: [usuario_id], references: [id], onUpdate: NoAction)
+
+  @@index([activo], map: "idx_inquilinos_activo")
+  @@index([creado_por], map: "idx_inquilinos_creado_por")
+}
+
+model pagos {
+  id               BigInt        @id @default(autoincrement())
+  contrato_id      BigInt
+  periodo          DateTime      @db.Date
+  monto_esperado   Decimal       @db.Decimal(12, 2)
+  monto_pagado     Decimal       @default(0) @db.Decimal(12, 2)
+  metodo           String?       @db.VarChar(50)
+  estado_id        Int
+  fecha_pago       DateTime?     @db.Timestamp(6)
+  notas            String?
+  creado_en        DateTime      @default(now()) @db.Timestamp(6)
+  actualizado_en   DateTime      @default(now()) @db.Timestamp(6)
+  tipo_pago_id     Int?
+  comprobante_pago String?       @db.VarChar(255)
+  recibo_pago      String?       @db.VarChar(255)
+  creado_por       BigInt?
+  propietario_id   BigInt?
+  usuarios         usuarios?     @relation(fields: [creado_por], references: [id], onUpdate: NoAction, map: "fk_pago_creado_por")
+  propietarios     propietarios? @relation(fields: [propietario_id], references: [id], onUpdate: NoAction, map: "fk_pago_propietario")
+  contratos        contratos     @relation(fields: [contrato_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  estados_pago     estados_pago  @relation(fields: [estado_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tipos_pago       tipos_pago?   @relation(fields: [tipo_pago_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([contrato_id, periodo, tipo_pago_id], map: "uq_pago_periodo")
+  @@index([contrato_id], map: "idx_pagos_contrato")
+  @@index([creado_por], map: "idx_pagos_creado_por")
+  @@index([estado_id], map: "idx_pagos_estado")
+  @@index([periodo(sort: Desc)], map: "idx_pagos_periodo")
+  @@index([propietario_id], map: "idx_pagos_propietario_id")
+  @@index([propietario_id, periodo(sort: Desc)], map: "idx_pagos_propietario_periodo")
+}
+
+model propietarios {
+  id                                         BigInt          @id @default(autoincrement())
+  nombre                                     String          @db.VarChar(150)
+  dni                                        String?         @db.VarChar(20)
+  activo                                     Boolean         @default(true)
+  telefono                                   String?         @db.VarChar(50)
+  correo                                     String?         @db.VarChar(150)
+  creado_en                                  DateTime        @default(now()) @db.Timestamptz(6)
+  actualizado_en                             DateTime        @default(now()) @db.Timestamptz(6)
+  usuario_id                                 BigInt?         @unique(map: "unq_propietario_usuario")
+  creado_por                                 BigInt?
+  contratos                                  contratos[]
+  departamentos                              departamentos[]
+  inquilinos                                 inquilinos[]
+  pagos                                      pagos[]
+  usuarios_propietarios_creado_porTousuarios usuarios?       @relation("propietarios_creado_porTousuarios", fields: [creado_por], references: [id], onUpdate: NoAction, map: "fk_propietario_creado_por")
+  usuarios_propietarios_usuario_idTousuarios usuarios?       @relation("propietarios_usuario_idTousuarios", fields: [usuario_id], references: [id], onUpdate: NoAction, map: "fk_propietario_usuario")
+
+  @@index([creado_por], map: "idx_propietarios_creado_por")
+}
+
+model roles {
+  id             BigInt     @id @default(autoincrement())
+  nombre         String     @unique @db.VarChar(50)
+  descripcion    String?
+  creado_en      DateTime   @default(now()) @db.Timestamptz(6)
+  actualizado_en DateTime   @default(now()) @db.Timestamptz(6)
+  usuarios       usuarios[]
+}
+
+model tipos_pago {
+  id             Int      @id @default(autoincrement())
+  nombre         String   @unique @db.VarChar(100)
+  descripcion    String?
+  creado_en      DateTime @default(now()) @db.Timestamptz(6)
+  actualizado_en DateTime @default(now()) @db.Timestamptz(6)
+  pagos          pagos[]
+}
+
+model usuarios {
+  id                                             BigInt          @id @default(autoincrement())
+  nombre                                         String          @db.VarChar(100)
+  email                                          String          @unique @db.VarChar(150)
+  password_hash                                  String          @db.VarChar(255)
+  creado_en                                      DateTime        @default(now()) @db.Timestamp(6)
+  actualizado_en                                 DateTime        @default(now()) @db.Timestamp(6)
+  activo                                         Boolean         @default(true)
+  rol_id                                         BigInt?
+  contratos                                      contratos[]
+  departamentos                                  departamentos[]
+  inquilinos_inquilinos_creado_porTousuarios     inquilinos[]    @relation("inquilinos_creado_porTousuarios")
+  inquilinos_inquilinos_usuario_idTousuarios     inquilinos?     @relation("inquilinos_usuario_idTousuarios")
+  pagos                                          pagos[]
+  propietarios_propietarios_creado_porTousuarios propietarios[]  @relation("propietarios_creado_porTousuarios")
+  propietarios_propietarios_usuario_idTousuarios propietarios?   @relation("propietarios_usuario_idTousuarios")
+  roles                                          roles?          @relation(fields: [rol_id], references: [id], onUpdate: NoAction, map: "fk_usuario_rol")
+}
+
 enum Role {
   admin
   propietario
   inquilino
-}
-
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-model contratos {
-  id              BigInt        @id @default(autoincrement())
-  departamento_id BigInt
-  inquilino_id    BigInt
-  fecha_inicio    DateTime      @db.Date
-  fecha_fin       DateTime?     @db.Date
-  monto_mensual   Decimal       @db.Decimal(12, 2)
-  dia_vencimiento Int           @default(5)
-  estado          String        @default("activo") @db.VarChar(20)
-  creado_en       DateTime      @default(now()) @db.Timestamp(6)
-  actualizado_en  DateTime      @default(now()) @db.Timestamp(6)
-  departamentos   departamentos @relation(fields: [departamento_id], references: [id], onUpdate: NoAction)
-  inquilinos      inquilinos    @relation(fields: [inquilino_id], references: [id], onUpdate: NoAction)
-  pagos           pagos[]
-
-  @@index([departamento_id], map: "idx_contratos_dep")
-  @@index([estado], map: "idx_contratos_estado")
-  @@index([inquilino_id], map: "idx_contratos_inq")
-}
-
-model departamentos {
-  id             BigInt      @id @default(autoincrement())
-  usuario_id     BigInt?
-  nombre         String      @db.VarChar(120)
-  direccion      String?     @db.VarChar(255)
-  descripcion    String?
-  precio_mensual Decimal     @default(0) @db.Decimal(12, 2)
-  estado         String      @default("disponible") @db.VarChar(20)
-  creado_en      DateTime    @default(now()) @db.Timestamp(6)
-  actualizado_en DateTime    @default(now()) @db.Timestamp(6)
-  contratos      contratos[]
-  usuarios       usuarios?   @relation(fields: [usuario_id], references: [id], onUpdate: NoAction)
-}
-
-model estados_pago {
-  id          Int     @id @default(autoincrement())
-  nombre      String  @unique @db.VarChar(50)
-  descripcion String?
-  color_hex   String? @db.VarChar(7)
-  orden       Int     @default(0)
-  pagos       pagos[]
-}
-
-model inquilinos {
-  id             BigInt      @id @default(autoincrement())
-  // Cuenta asociada del inquilino (para login/portal del inquilino). Opcional.
-  usuario_id     BigInt?     @unique
-  // Propietario dueño del inquilino (ownership). Requerido para multi-tenancy.
-  propietario_id BigInt
-  nombre         String      @db.VarChar(120)
-  apellido       String?     @db.VarChar(120)
-  dni            String      @unique @db.VarChar(20)
-  telefono       String?     @db.VarChar(20)
-  correo         String?     @unique @db.VarChar(120)
-  direccion      String?     @db.VarChar(255)
-  creado_en      DateTime    @default(now()) @db.Timestamp(6)
-  actualizado_en DateTime    @default(now()) @db.Timestamp(6)
-  contratos      contratos[]
-  // usuario (login del inquilino)
-  usuarios       usuarios?   @relation(fields: [usuario_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  // propietario dueño
-  propietario    usuarios    @relation("InquilinosPropietario", fields: [propietario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@index([propietario_id], map: "idx_inquilinos_propietario")
-}
-
-model pagos {
-  id             BigInt       @id @default(autoincrement())
-  contrato_id    BigInt
-  periodo        DateTime     @db.Date
-  monto_esperado Decimal      @db.Decimal(12, 2)
-  monto_pagado   Decimal      @default(0) @db.Decimal(12, 2)
-  metodo         String?      @db.VarChar(50)
-  estado_id      Int
-  fecha_pago     DateTime?    @db.Timestamp(6)
-  notas          String?
-  comprobante_pago String?     @db.VarChar(255)
-  recibo_pago     String?     @db.VarChar(255)
-  creado_en      DateTime     @default(now()) @db.Timestamp(6)
-  actualizado_en DateTime     @default(now()) @db.Timestamp(6)
-  tipo_pago_id   Int?
-  contratos      contratos    @relation(fields: [contrato_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  estados_pago   estados_pago @relation(fields: [estado_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  tipos_pago     TiposPago?   @relation(fields: [tipo_pago_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@unique([contrato_id, periodo, tipo_pago_id], map: "uq_pago_periodo")
-  @@index([contrato_id], map: "idx_pagos_contrato")
-  @@index([estado_id], map: "idx_pagos_estado")
-  @@index([periodo(sort: Desc)], map: "idx_pagos_periodo")
-}
-
-model TiposPago {
-  id          Int     @id @default(autoincrement())
-  nombre      String  @unique @db.VarChar(100)
-  descripcion String?
-  pagos       pagos[]
-
-  @@map("tipos_pago")
-}
-
-model usuarios {
-  id             BigInt          @id @default(autoincrement())
-  nombre         String          @db.VarChar(100)
-  email          String          @unique @db.VarChar(150)
-  password_hash  String          @db.VarChar(255)
-  rol            Role            @default(admin)
-  creado_en      DateTime        @default(now()) @db.Timestamp(6)
-  actualizado_en DateTime        @default(now()) @db.Timestamp(6)
-  departamentos  departamentos[]
-  inquilino      inquilinos?
-  inquilinosComoPropietario inquilinos[] @relation("InquilinosPropietario")
 }

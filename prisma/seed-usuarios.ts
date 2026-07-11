@@ -6,6 +6,16 @@ const prisma = new PrismaClient();
 async function main() {
   console.log("🌱 Iniciando seed...");
 
+  // ---------- ROLES ----------
+  const adminRole = await prisma.roles.upsert({
+    where: { nombre: "admin" },
+    update: {},
+    create: {
+      nombre: "admin",
+      descripcion: "Administrador del sistema",
+    },
+  });
+
   // ---------- USUARIOS ----------
   const password_hash = await bcrypt.hash("123456", 10);
   const admin = await prisma.usuarios.upsert({
@@ -15,7 +25,7 @@ async function main() {
       nombre: "Admin",
       email: "admin@rentas.com",
       password_hash,
-      rol: "admin" as any,
+      rol_id: adminRole.id,
     },
   });
 
@@ -50,16 +60,36 @@ async function main() {
   });
 
   // ---------- DEPARTAMENTOS ----------
+  // Get propietario for admin or create it
+  let propietario = await prisma.propietarios.findFirst({
+    where: { usuario_id: admin.id },
+  });
+  if (!propietario) {
+    propietario = await prisma.propietarios.create({
+      data: {
+        nombre: admin.nombre,
+        usuario_id: admin.id,
+        creado_por: admin.id,
+      },
+    });
+  }
+
+  // Get estado_id for "disponible"
+  const estadoDisponible = await prisma.estados_departamento.findFirst({
+    where: { nombre: "disponible" },
+  });
+
   const departamento = await prisma.departamentos.upsert({
     where: { id: 1 },
     update: {},
     create: {
-      usuario_id: admin.id,
+      propietario_id: propietario.id,
       nombre: "Departamento 101",
       direccion: "Calle Falsa 123",
       descripcion: "Departamento amplio con vista al parque",
       precio_mensual: 1200.0,
-      estado: "disponible",
+      estado_id: estadoDisponible?.id || 1,
+      creado_por: admin.id,
     },
   });
 
