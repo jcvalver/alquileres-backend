@@ -28,6 +28,8 @@ export const getInquilinos = async (req: AuthRequest, res: Response) => {
         correo: true,
         direccion: true,
         usuario_id: true,
+        propietario_id: true,
+        activo: true,
       },
     });
     res.json(inquilinos);
@@ -61,6 +63,8 @@ export const getInquilinoById = async (req: AuthRequest, res: Response) => {
         correo: true,
         direccion: true,
         usuario_id: true,
+        propietario_id: true,
+        activo: true,
       },
     });
     if (!inquilino) {
@@ -76,38 +80,58 @@ export const getInquilinoById = async (req: AuthRequest, res: Response) => {
 // ✅ Crear un nuevo inquilino
 export const createInquilino = async (req: AuthRequest, res: Response) => {
   try {
-    const { nombre, apellido, dni, telefono, correo, direccion } = req.body;
+    const { nombre, apellido, dni, telefono, correo, direccion, activo } = req.body;
 
     const user = req.user;
     if (!user) return res.status(401).json({ message: "No token" });
+
+    // Validaciones básicas
+    if (!nombre || !dni) {
+      return res.status(400).json({ error: "nombre y dni son requeridos" });
+    }
 
     // Propietario: crea inquilinos asociados a sí mismo (ownership)
     // Admin: puede asignar propietario_id explícito
     const propietario_id = user.rol === "propietario"
       ? BigInt(user.userId)
-      : req.body?.propietario_id !== undefined
+      : req.body?.propietario_id !== undefined && req.body?.propietario_id !== null
         ? BigInt(req.body.propietario_id)
         : null;
 
-    if (user.rol === "admin" && propietario_id === null) {
-      return res.status(400).json({ error: "propietario_id es requerido" });
+    if (user.rol === "admin" && (propietario_id === null || propietario_id === undefined)) {
+      return res.status(400).json({ error: "propietario_id es requerido para admin" });
     }
 
     const nuevo = await prisma.inquilinos.create({
       data: {
         propietario_id: propietario_id as any,
-        nombre,
-        apellido,
-        dni,
-        telefono,
-        correo,
-        direccion,
+        nombre: nombre.trim(),
+        apellido: apellido?.trim() || null,
+        dni: dni.trim(),
+        telefono: telefono?.trim() || null,
+        correo: correo?.trim() || null,
+        direccion: direccion?.trim() || null,
+        activo: activo !== undefined ? activo : true,
       } as any,
     });
     res.status(201).json(nuevo);
-  } catch (error) {
+  } catch (error: any) {
     console.error("[createInquilino] error:", error);
-    res.status(500).json({ error: "Error al crear inquilino" });
+    
+    // Manejar errores de Prisma específicos
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === "P2002") {
+        // Violación de constraint único
+        const field = (error.meta?.target as any)?.[0] || "desconocido";
+        return res.status(409).json({ error: `Ya existe un inquilino con este ${field}` });
+      }
+      if (error.code === "P2003") {
+        // Foreign key constraint
+        return res.status(400).json({ error: "El propietario especificado no existe" });
+      }
+    }
+    
+    res.status(500).json({ error: "Error al crear inquilino", details: error.message });
   }
 };
 
@@ -115,7 +139,7 @@ export const createInquilino = async (req: AuthRequest, res: Response) => {
 export const updateInquilino = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const { nombre, apellido, dni, telefono, correo, direccion } = req.body;
+    const { nombre, apellido, dni, telefono, correo, direccion, activo } = req.body;
 
     const user = req.user;
     if (!user) return res.status(401).json({ message: "No token" });
@@ -128,9 +152,23 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
       if (!exists) return res.status(403).json({ message: "Sin permisos" });
     }
 
+    const data: any = {
+      nombre,
+      apellido,
+      dni,
+      telefono,
+      correo,
+      direccion,
+      actualizado_en: new Date(),
+    };
+
+    if (activo !== undefined) {
+      data.activo = activo;
+    }
+
     const actualizado = await prisma.inquilinos.update({
       where: { id: BigInt(id) },
-      data: { nombre, apellido, dni, telefono, correo, direccion, actualizado_en: new Date() },
+      data,
     });
     res.json(actualizado);
   } catch (error) {
