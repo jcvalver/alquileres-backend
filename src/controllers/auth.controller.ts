@@ -4,11 +4,66 @@ import jwt from "jsonwebtoken";
 import { prisma } from "../prisma";
 import { JwtUser } from "../middlewares/auth";
 
+// ✅ Función auxiliar: Validar contraseña fuerte
+const validateStrongPassword = (password: string): { valid: boolean; error?: string } => {
+  const pwd = String(password).trim();
+  
+  if (pwd.length < 6) return { valid: false, error: "La contraseña debe tener mínimo 6 caracteres" };
+  if (pwd.length > 30) return { valid: false, error: "La contraseña no puede exceder 30 caracteres" };
+  if (!/[A-Z]/.test(pwd)) return { valid: false, error: "Debe contener al menos una mayúscula" };
+  if (!/[a-z]/.test(pwd)) return { valid: false, error: "Debe contener al menos una minúscula" };
+  if (!/\d/.test(pwd)) return { valid: false, error: "Debe contener al menos un número" };
+  if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(pwd)) {
+    return { valid: false, error: "Debe contener al menos un carácter especial (!@#$%^&* etc)" };
+  }
+  
+  return { valid: true };
+};
+
 export async function register(req: Request, res: Response) {
   try {
-    const { nombre, email, password, rol, inquilino_id } = req.body;
-    const existing = await prisma.usuarios.findUnique({ where: { email }});
-    if (existing) return res.status(400).json({ message: "Email ya registrado" });
+    const { nombre, email, password, rol, inquilino_id, propietario_id } = req.body;
+
+    // Validaciones básicas
+    if (!nombre || String(nombre).trim().length === 0) {
+      return res.status(400).json({ error: "El nombre es requerido" });
+    }
+    
+    const nombreTrimmed = String(nombre).trim();
+    if (nombreTrimmed.length > 50) {
+      return res.status(400).json({ error: "El nombre no puede exceder 50 caracteres" });
+    }
+
+    if (!email || String(email).trim().length === 0) {
+      return res.status(400).json({ error: "El email es requerido" });
+    }
+
+    // Validar formato de email
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: "El email debe tener un formato válido" });
+    }
+
+    if (!password) {
+      return res.status(400).json({ error: "La contraseña es requerida" });
+    }
+
+    // Validar contraseña fuerte
+    const passwordValidation = validateStrongPassword(password);
+    if (!passwordValidation.valid) {
+      return res.status(400).json({ error: passwordValidation.error });
+    }
+
+    // Validar nombre único
+    const existingByName = await prisma.usuarios.findFirst({ where: { nombre: nombreTrimmed } });
+    if (existingByName) {
+      return res.status(409).json({ error: "Este nombre de usuario ya está registrado" });
+    }
+
+    // Validar email único
+    const existing = await prisma.usuarios.findUnique({ where: { email: email.trim() }});
+    if (existing) {
+      return res.status(409).json({ error: "El email ya está registrado" });
+    }
 
     // If Authorization is present and valid, allow admin to set rol.
     // Otherwise treat as public self-registration with restricted defaults.
@@ -42,37 +97,75 @@ export async function register(req: Request, res: Response) {
       where: { nombre: effectiveRol.toUpperCase() },
     });
     if (!roleRecord) {
-      return res.status(400).json({ message: `Rol inválido: ${effectiveRol}` });
+      return res.status(400).json({ error: `Rol inválido: ${effectiveRol}` });
     }
 
-    const password_hash = await bcrypt.hash(password, 10);
+    const password_hash = await bcrypt.hash(password.trim(), 10);
 
     const user = await prisma.usuarios.create({
       data: {
-        nombre,
-        email,
+        nombre: nombreTrimmed,
+        email: email.trim(),
         password_hash,
         rol_id: roleRecord.id,
       },
     });
 
     // Optional linkage: if admin creates an inquilino user, allow providing inquilino_id to link.
-    if (effectiveRol === "inquilino" && inquilino_id) {
-      await prisma.inquilinos.update({
-        where: { id: BigInt(inquilino_id) },
-        data: { usuario_id: user.id },
-      });
+    if (effectiveRol === "INQUILINO" && inquilino_id) {
+      try {
+        await prisma.inquilinos.update({
+          where: { id: BigInt(inquilino_id) },
+          data: { usuario_id: user.id },
+        });
+      } catch (e: any) {
+        if (e?.code === "P2025") {
+          // Inquilino no encontrado, pero usuario ya fue creado, así que continuar
+          console.warn(`[register] Inquilino ${inquilino_id} no encontrado para vincular`);
+        } else {
+          throw e;
+        }
+      }
+    }
+
+    // Optional linkage: if admin creates a propietario user, allow providing propietario_id to link.
+    if (effectiveRol === "PROPIETARIO" && propietario_id) {
+      try {
+        await prisma.propietarios.update({
+          where: { id: BigInt(propietario_id) },
+          data: { usuario_id: user.id },
+        });
+      } catch (e: any) {
+        if (e?.code === "P2025") {
+          // Propietario no encontrado, pero usuario ya fue creado, así que continuar
+          console.warn(`[register] Propietario ${propietario_id} no encontrado para vincular`);
+        } else {
+          throw e;
+        }
+      }
     }
 
     res.status(201).json({
       id: String(user.id),
       nombre: user.nombre,
       email: user.email,
-      rol: effectiveRol,
+      rol: effectiveRol.toLowerCase(),
     });
   } catch (error: any) {
-    console.error("Error en registro:", error);
-    res.status(500).json({ message: error.message, stack: error.stack });
+    console.error("[register] error:", error);
+    
+    if (error?.code === "P2002") {
+        // Duplicado único: nombre o email
+        const target = error.meta?.target as string[] | undefined;
+        if (target && target.includes("nombre")) {
+          return res.status(409).json({ error: "Este nombre de usuario ya está registrado" });
+        } else if (target && target.includes("email")) {
+          return res.status(409).json({ error: "El email ya está registrado" });
+        }
+        return res.status(409).json({ error: "Este registro ya existe" });
+    }
+    
+    res.status(500).json({ error: "Error al crear usuario", details: error.message });
   }
 }
 

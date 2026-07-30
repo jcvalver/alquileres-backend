@@ -1,5 +1,4 @@
 import { Response } from "express";
-import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { AuthRequest } from "../middlewares/auth";
 
@@ -159,11 +158,30 @@ export const deletePropietario = async (req: AuthRequest, res: Response) => {
       where: { id: BigInt(id) },
     });
     res.json({ message: "Propietario eliminado correctamente" });
-  } catch (error) {
+  } catch (error: any) {
     console.error("[deletePropietario] error:", error);
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+    if (error?.code === "P2003") {
       return res.status(409).json({ error: "No se puede eliminar el propietario porque tiene departamentos o contratos asociados." });
     }
     res.status(500).json({ error: "Error al eliminar propietario" });
+  }
+};
+
+// ✅ Obtener propietarios disponibles (sin usuario vinculado)
+export const getDisponibles = async (req: any, res: Response) => {
+  try {
+    const propietarios = await prisma.propietarios.findMany({
+      where: { usuario_id: null },
+      select: {
+        id: true,
+        nombre: true,
+        dni: true,
+      },
+      orderBy: { nombre: "asc" },
+    });
+    res.json(propietarios);
+  } catch (error) {
+    console.error("[getDisponibles] error:", error);
+    res.status(500).json({ error: "Error al obtener propietarios disponibles" });
   }
 };
