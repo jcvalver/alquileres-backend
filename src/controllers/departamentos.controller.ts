@@ -12,7 +12,7 @@ export const getMiDepartamentoActual = async (req: Request, res: Response) => {
 
     // Get estado_id for "activo" contratos
     const estadoActivo = await prisma.estados_contrato.findFirst({
-      where: { nombre: "ACTIVO" },
+      where: { nombre: "activo" },
       select: { id: true },
     });
 
@@ -68,7 +68,7 @@ export const createDepartamento = async (req: Request, res: Response) => {
     // Resolve estado_id: use provided estado string to find id, default to "disponible"
     const estadoNombre = estado || "disponible";
     const estadoRecord = await prisma.estados_departamento.findFirst({
-      where: { nombre: estadoNombre?.toUpperCase() },
+      where: { nombre: estadoNombre?.toLowerCase() },
       select: { id: true },
     });
     if (!estadoRecord) {
@@ -115,7 +115,7 @@ export const getDepartamentos = async (req: Request, res: Response) => {
 
     // Get estado_id for "activo" contratos
     const estadoActivo = await prisma.estados_contrato.findFirst({
-      where: { nombre: "ACTIVO" },
+      where: { nombre: "activo" },
       select: { id: true },
     });
 
@@ -211,7 +211,7 @@ export const updateDepartamento = async (req: Request, res: Response) => {
 
     if (estado) {
       const estadoRecord = await prisma.estados_departamento.findFirst({
-        where: { nombre: estado?.toUpperCase() },
+        where: { nombre: estado?.toLowerCase() },
         select: { id: true },
       });
       if (estadoRecord) {

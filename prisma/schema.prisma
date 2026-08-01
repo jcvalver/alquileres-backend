@@ -47,13 +47,12 @@ model departamentos {
   propietario_id       BigInt?
   creado_por           BigInt?
   estado_id            Int
-  activo               Boolean?             @default(true)
   contratos            contratos[]
   usuarios             usuarios?            @relation(fields: [creado_por], references: [id], onUpdate: NoAction, map: "fk_departamento_creado_por")
   estados_departamento estados_departamento @relation(fields: [estado_id], references: [id], onUpdate: NoAction, map: "fk_departamento_estado")
   propietarios         propietarios?        @relation(fields: [propietario_id], references: [id], onUpdate: NoAction, map: "fk_departamento_propietario")
 
-  @@index([activo, estado_id], map: "idx_departamentos_activo_estado")
+  @@index([estado_id], map: "idx_departamentos_activo_estado")
   @@index([creado_por], map: "idx_departamentos_creado_por")
   @@index([estado_id], map: "idx_departamentos_estado_id")
   @@index([propietario_id], map: "idx_departamentos_propietario_id")
@@ -83,8 +82,8 @@ model estados_pago {
   descripcion    String?
   color_hex      String?  @db.VarChar(7)
   orden          Int      @default(0)
-  creado_en      DateTime @default(now()) @db.Timestamptz(6)
-  actualizado_en DateTime @default(now()) @db.Timestamptz(6)
+  creado_en      DateTime @default(now()) @db.Timestamp(6)
+  actualizado_en DateTime @default(now()) @db.Timestamp(6)
   pagos          pagos[]
 }
 
@@ -150,8 +149,8 @@ model propietarios {
   activo                                     Boolean         @default(true)
   telefono                                   String?         @db.VarChar(50)
   correo                                     String?         @db.VarChar(150)
-  creado_en                                  DateTime        @default(now()) @db.Timestamptz(6)
-  actualizado_en                             DateTime        @default(now()) @db.Timestamptz(6)
+  creado_en                                  DateTime        @default(now()) @db.Timestamp(6)
+  actualizado_en                             DateTime        @default(now()) @db.Timestamp(6)
   usuario_id                                 BigInt?         @unique(map: "unq_propietario_usuario")
   creado_por                                 BigInt?
   contratos                                  contratos[]
@@ -168,8 +167,8 @@ model roles {
   id             BigInt     @id @default(autoincrement())
   nombre         String     @unique @db.VarChar(50)
   descripcion    String?
-  creado_en      DateTime   @default(now()) @db.Timestamptz(6)
-  actualizado_en DateTime   @default(now()) @db.Timestamptz(6)
+  creado_en      DateTime   @default(now()) @db.Timestamp(6)
+  actualizado_en DateTime   @default(now()) @db.Timestamp(6)
   usuarios       usuarios[]
 }
 
@@ -177,8 +176,8 @@ model tipos_pago {
   id             Int      @id @default(autoincrement())
   nombre         String   @unique @db.VarChar(100)
   descripcion    String?
-  creado_en      DateTime @default(now()) @db.Timestamptz(6)
-  actualizado_en DateTime @default(now()) @db.Timestamptz(6)
+  creado_en      DateTime @default(now()) @db.Timestamp(6)
+  actualizado_en DateTime @default(now()) @db.Timestamp(6)
   pagos          pagos[]
 }
 

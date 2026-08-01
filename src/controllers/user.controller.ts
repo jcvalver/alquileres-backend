@@ -102,9 +102,9 @@ export const updateUser = async (req: Request, res: Response) => {
     let nuevoRol = currentUser.roles?.nombre;
 
     if (rol) {
-      // Buscar el rol por nombre (en mayúsculas)
+      // Buscar el rol por nombre
       const roleObj = await prisma.roles.findFirst({
-        where: { nombre: String(rol).toUpperCase() },
+        where: { nombre: String(rol).toLowerCase() },
       });
       if (!roleObj) {
         return res.status(400).json({ error: "Rol inválido" });
@@ -149,14 +149,14 @@ export const updateUser = async (req: Request, res: Response) => {
     });
 
     // Establecer nuevos vínculos según el rol
-    if (updated.roles?.nombre === "INQUILINO" && inquilino_id) {
+    if (updated.roles?.nombre === "inquilino" && inquilino_id) {
       await prisma.inquilinos.update({
         where: { id: BigInt(inquilino_id) },
         data: { usuario_id: BigInt(id) },
       });
     }
 
-    if (updated.roles?.nombre === "PROPIETARIO" && propietario_id) {
+    if (updated.roles?.nombre === "propietario" && propietario_id) {
       await prisma.propietarios.update({
         where: { id: BigInt(propietario_id) },
         data: { usuario_id: BigInt(id) },
@@ -165,7 +165,7 @@ export const updateUser = async (req: Request, res: Response) => {
 
     res.json({
       ...updated,
-      rol: updated.roles?.nombre || "PROPIETARIO",
+      rol: updated.roles?.nombre || null,
     });
   } catch (error: any) {
     console.error("[updateUser] error:", error);

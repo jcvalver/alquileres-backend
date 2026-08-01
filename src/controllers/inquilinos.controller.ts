@@ -139,7 +139,7 @@ export const createInquilino = async (req: AuthRequest, res: Response) => {
 export const updateInquilino = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const { nombre, apellido, dni, telefono, correo, direccion, activo } = req.body;
+    const { nombre, apellido, dni, telefono, correo, direccion, activo, propietario_id } = req.body;
 
     const user = req.user;
     if (!user) return res.status(401).json({ message: "No token" });
@@ -152,6 +152,34 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
       if (!exists) return res.status(403).json({ message: "Sin permisos" });
     }
 
+    // Solo admin puede cambiar el propietario
+    if (propietario_id !== undefined && user.rol === "admin") {
+      const current = await prisma.inquilinos.findUnique({
+        where: { id: BigInt(id) },
+        select: { propietario_id: true },
+      });
+
+      const currentPropId = current?.propietario_id ? String(current.propietario_id) : null;
+      const newPropId = propietario_id ? String(propietario_id) : null;
+
+      if (currentPropId !== newPropId) {
+        const estadoActivo = await prisma.estados_contrato.findFirst({
+          where: { nombre: "activo" },
+          select: { id: true },
+        });
+        if (estadoActivo) {
+          const contratosActivos = await prisma.contratos.count({
+            where: { inquilino_id: BigInt(id), estado_id: estadoActivo.id },
+          });
+          if (contratosActivos > 0) {
+            return res.status(409).json({
+              error: `No se puede cambiar el propietario: el inquilino tiene ${contratosActivos} contrato${contratosActivos > 1 ? "s" : ""} activo${contratosActivos > 1 ? "s" : ""}.`,
+            });
+          }
+        }
+      }
+    }
+
     const data: any = {
       nombre,
       apellido,
@@ -162,8 +190,10 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
       actualizado_en: new Date(),
     };
 
-    if (activo !== undefined) {
-      data.activo = activo;
+    if (activo !== undefined) data.activo = activo;
+
+    if (propietario_id !== undefined && user.rol === "admin") {
+      data.propietario_id = propietario_id ? BigInt(propietario_id) : null;
     }
 
     const actualizado = await prisma.inquilinos.update({

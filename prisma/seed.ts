@@ -44,23 +44,7 @@ async function main() {
     });
   }
 
-  // ---------- INQUILINOS ----------
-  const inquilino = await prisma.inquilinos.upsert({
-    where: { dni: "12345678" },
-    update: {},
-    create: {
-      propietario_id: admin.id,
-      nombre: "Juan",
-      apellido: "Pérez",
-      dni: "12345678",
-      telefono: "987654321",
-      correo: "juan.perez@example.com",
-      direccion: "Av. Siempre Viva 123",
-    } as any,
-  });
-
-  // ---------- DEPARTAMENTOS ----------
-  // Get propietario for admin or create it
+  // ---------- PROPIETARIO ----------
   let propietario = await prisma.propietarios.findFirst({
     where: { usuario_id: admin.id },
   });
@@ -73,6 +57,23 @@ async function main() {
       },
     });
   }
+
+  // ---------- INQUILINOS ----------
+  const inquilino = await prisma.inquilinos.upsert({
+    where: { dni: "12345678" },
+    update: {},
+    create: {
+      propietario_id: propietario.id,
+      nombre: "Juan",
+      apellido: "Pérez",
+      dni: "12345678",
+      telefono: "987654321",
+      correo: "juan.perez@example.com",
+      direccion: "Av. Siempre Viva 123",
+    },
+  });
+
+  // ---------- DEPARTAMENTOS ----------
 
   // Get estado_id for "disponible"
   const estadoDisponible = await prisma.estados_departamento.findFirst({

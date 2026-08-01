@@ -94,7 +94,7 @@ export async function register(req: Request, res: Response) {
 
     // Get role_id from role name
     const roleRecord = await prisma.roles.findUnique({
-      where: { nombre: effectiveRol.toUpperCase() },
+      where: { nombre: effectiveRol.toLowerCase() },
     });
     if (!roleRecord) {
       return res.status(400).json({ error: `Rol inválido: ${effectiveRol}` });
@@ -112,7 +112,7 @@ export async function register(req: Request, res: Response) {
     });
 
     // Optional linkage: if admin creates an inquilino user, allow providing inquilino_id to link.
-    if (effectiveRol === "INQUILINO" && inquilino_id) {
+    if (effectiveRol === "inquilino" && inquilino_id) {
       try {
         await prisma.inquilinos.update({
           where: { id: BigInt(inquilino_id) },
@@ -129,7 +129,7 @@ export async function register(req: Request, res: Response) {
     }
 
     // Optional linkage: if admin creates a propietario user, allow providing propietario_id to link.
-    if (effectiveRol === "PROPIETARIO" && propietario_id) {
+    if (effectiveRol === "propietario" && propietario_id) {
       try {
         await prisma.propietarios.update({
           where: { id: BigInt(propietario_id) },

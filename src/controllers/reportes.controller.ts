@@ -96,7 +96,7 @@ export const getPagosAtrasados = async (req: Request, res: Response) => {
         : {};
 
     const estadoPagado = await prisma.estados_pago.findFirst({
-      where: { nombre: "PAGADO" },
+      where: { nombre: "pagado" },
     });
     const pagadoId = estadoPagado?.id;
 
@@ -161,14 +161,14 @@ export const getDashboard = async (req: Request, res: Response) => {
 
     // ── Estado "pagado" dinámico (evita hardcodear ID) ──────
     const estadoPagado = await prisma.estados_pago.findFirst({
-      where: { nombre: "PAGADO" },
+      where: { nombre: "pagado" },
     });
     const pagadoId = estadoPagado?.id;
 
     // ── KPIs ────────────────────────────────────────────────
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
-      where: { nombre: "ACTIVO" },
+      where: { nombre: "activo" },
     });
     const activoId = estadoActivo?.id;
 
@@ -314,7 +314,7 @@ export const getContratosActivos = async (req: Request, res: Response) => {
   try {
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
-      where: { nombre: "ACTIVO" },
+      where: { nombre: "activo" },
     });
 
     const contratos = await prisma.contratos.findMany({

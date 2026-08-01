@@ -116,7 +116,7 @@ export const createContrato = async (req: Request, res: Response) => {
 
     // Get default estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
-      where: { nombre: "ACTIVO" },
+      where: { nombre: "activo" },
       select: { id: true },
     });
 
@@ -125,8 +125,10 @@ export const createContrato = async (req: Request, res: Response) => {
         departamento_id: BigInt(departamento_id),
         inquilino_id: BigInt(inquilino_id),
         propietario_id,
-        fecha_inicio: new Date(fecha_inicio),
-        fecha_fin: fecha_fin ? new Date(fecha_fin) : null,
+        // Parse date as YYYY-MM-DD string, assuming it's already a date-only format
+        // new Date("YYYY-MM-DD") in JavaScript interprets as UTC midnight
+        fecha_inicio: new Date(`${fecha_inicio}T00:00:00Z`),
+        fecha_fin: fecha_fin ? new Date(`${fecha_fin}T00:00:00Z`) : null,
         monto_mensual,
         dia_vencimiento: dia_vencimiento || 5,
         estado_id: estadoActivo?.id || 1, // Default to first estado if not found
@@ -164,8 +166,8 @@ export const updateContrato = async (req: Request, res: Response) => {
     }
 
     const updateData: any = {
-      fecha_inicio: fecha_inicio ? new Date(fecha_inicio) : undefined,
-      fecha_fin: fecha_fin ? new Date(fecha_fin) : undefined,
+      fecha_inicio: fecha_inicio ? new Date(`${fecha_inicio}T00:00:00Z`) : undefined,
+      fecha_fin: fecha_fin ? new Date(`${fecha_fin}T00:00:00Z`) : undefined,
       monto_mensual,
       dia_vencimiento,
       actualizado_en: new Date(),
@@ -173,7 +175,7 @@ export const updateContrato = async (req: Request, res: Response) => {
 
     if (estado) {
       const estadoRecord = await prisma.estados_contrato.findFirst({
-        where: { nombre: estado?.toUpperCase() },
+        where: { nombre: estado?.toLowerCase() },
         select: { id: true },
       });
       if (estadoRecord) {
@@ -233,7 +235,7 @@ export const getContratosVigentes = async (req: Request, res: Response) => {
 
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
-      where: { nombre: "ACTIVO" },
+      where: { nombre: "activo" },
       select: { id: true },
     });
 
@@ -270,7 +272,7 @@ export const getContratosVencidos = async (req: Request, res: Response) => {
 
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
-      where: { nombre: "ACTIVO" },
+      where: { nombre: "activo" },
       select: { id: true },
     });
 
@@ -308,7 +310,7 @@ export const getContratosPorVencer = async (req: Request, res: Response) => {
 
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
-      where: { nombre: "ACTIVO" },
+      where: { nombre: "activo" },
       select: { id: true },
     });
 
@@ -347,7 +349,7 @@ export const getResumenContratos = async (req: Request, res: Response) => {
 
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
-      where: { nombre: "ACTIVO" },
+      where: { nombre: "activo" },
       select: { id: true },
     });
 
