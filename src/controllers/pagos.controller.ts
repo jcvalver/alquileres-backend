@@ -17,10 +17,10 @@ export const getPagos = async (req: Request, res: Response) => {
     const where: any = {};
     // Role scoping
     if (user?.rol === "propietario") {
-      where.contratos = { departamento: { propietario: { usuario_id: BigInt(user.userId) } } };
+      where.contratos = { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } };
     } else if (user?.rol === "inquilino") {
       // inquilino: scope por su cuenta asociada en inquilinos.usuario_id
-      where.contratos = { inquilino: { usuario_id: BigInt(user.userId) } };
+      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
     }
 
     const pagos = await prisma.pagos.findMany({
@@ -51,9 +51,9 @@ export const getPagoById = async (req: Request, res: Response) => {
 
     const where: any = { id: BigInt(id) };
     if (user?.rol === "propietario") {
-      where.contratos = { departamento: { propietario: { usuario_id: BigInt(user.userId) } } };
+      where.contratos = { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } };
     } else if (user?.rol === "inquilino") {
-      where.contratos = { inquilino: { usuario_id: BigInt(user.userId) } };
+      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
     }
 
     const pago = await prisma.pagos.findUnique({
@@ -283,9 +283,9 @@ export const getPagosByContrato = async (req: Request, res: Response) => {
 
     const where: any = { contrato_id: BigInt(contratoId) };
     if (user?.rol === "propietario") {
-      where.contratos = { departamento: { propietario: { usuario_id: BigInt(user.userId) } } };
+      where.contratos = { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } };
     } else if (user?.rol === "inquilino") {
-      where.contratos = { inquilino: { usuario_id: BigInt(user.userId) } };
+      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
     }
 
     const pagos = await prisma.pagos.findMany({
@@ -308,9 +308,9 @@ export const getDeudas = async (_req: Request, res: Response) => {
 
     const scope: any = {};
     if (user?.rol === "propietario") {
-      scope.contratos = { departamento: { propietario: { usuario_id: BigInt(user.userId) } } };
+      scope.contratos = { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } };
     } else if (user?.rol === "inquilino") {
-      scope.contratos = { inquilino: { usuario_id: BigInt(user.userId) } };
+      scope.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
     }
 
     const deudas = await prisma.pagos.findMany({
@@ -345,7 +345,7 @@ export const getResumenMensual = async (req: Request, res: Response) => {
 
     const scope: any = {};
     if (user?.rol === "propietario") {
-      scope.contratos = { departamentos: { usuario_id: BigInt(user.userId) } };
+      scope.contratos = { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } };
     } else if (user?.rol === "inquilino") {
       scope.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
     }
@@ -383,9 +383,9 @@ export const getPagosAgrupadosPorContrato = async (req: Request, res: Response) 
 
     const where: any = {};
     if (user?.rol === "propietario") {
-      where.propietario = { usuario_id: BigInt(user.userId) };
+      where.departamentos = { propietario_id: BigInt(user.propietarioId || user.userId) };
     } else if (user?.rol === "inquilino") {
-      where.inquilino = { usuario_id: BigInt(user.userId) };
+      where.inquilinos = { usuario_id: BigInt(user.userId) };
     }
 
     const contratos = await prisma.contratos.findMany({
@@ -393,6 +393,7 @@ export const getPagosAgrupadosPorContrato = async (req: Request, res: Response) 
       include: {
         inquilinos: true,
         departamentos: true,
+        estados_contrato: true,
         pagos: {
           include: {
             estados_pago: true,
@@ -411,6 +412,7 @@ export const getPagosAgrupadosPorContrato = async (req: Request, res: Response) 
       inquilino: c.inquilinos
         ? `${c.inquilinos.nombre} ${c.inquilinos.apellido}`
         : "Sin inquilino",
+      estado_contrato: c.estados_contrato ? { nombre: c.estados_contrato.nombre } : null,
       pagos: c.pagos.map((p) => ({
         id: p.id,
         periodo: p.periodo,

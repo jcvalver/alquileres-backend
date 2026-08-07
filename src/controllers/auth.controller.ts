@@ -180,10 +180,10 @@ export async function login(req: Request, res: Response) {
         propietarios_propietarios_usuario_idTousuarios: true,
       },
     });
-    if (!user) return res.status(401).json({ message: "Credenciales inválidas" });
+    if (!user) return res.status(400).json({ message: "Credenciales inválidas" });
 
     const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) return res.status(401).json({ message: "Credenciales inválidas" });
+    if (!valid) return res.status(400).json({ message: "Credenciales inválidas" });
 
     // Get role name (normalize to lowercase for JWT, stored as UPPERCASE in DB)
     const rolNombre = (user.roles?.nombre || "PROPIETARIO").toLowerCase();

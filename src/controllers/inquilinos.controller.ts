@@ -9,29 +9,62 @@ export const getInquilinos = async (req: AuthRequest, res: Response) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: "No token" });
 
-    // Admin ve todo. Propietario solo ve sus inquilinos (usuario_id = userId)
-    const where = user.rol === "admin"
-      ? undefined
-      : user.rol === "propietario"
-        ? { propietario_id: BigInt(user.userId) }
-        : { id: BigInt(-1) }; // inquilino no debería poder listar; por si acaso devolvemos vacío
+    let inquilinos: any[] = [];
 
-    const inquilinos = await prisma.inquilinos.findMany({
-      where,
-      orderBy: { creado_en: "desc" },
-      select: {
-        id: true,
-        nombre: true,
-        apellido: true,
-        dni: true,
-        telefono: true,
-        correo: true,
-        direccion: true,
-        usuario_id: true,
-        propietario_id: true,
-        activo: true,
-      },
-    });
+    if (user.rol === "admin") {
+      // Admin ve todos los inquilinos
+      inquilinos = await prisma.inquilinos.findMany({
+        orderBy: { creado_en: "desc" },
+        select: {
+          id: true,
+          nombre: true,
+          apellido: true,
+          dni: true,
+          telefono: true,
+          correo: true,
+          direccion: true,
+          usuario_id: true,
+          propietario_id: true,
+          activo: true,
+        },
+      });
+    } else if (user.rol === "propietario") {
+      // Propietario ve inquilinos a través de sus contratos O que creó directamente
+      inquilinos = await prisma.inquilinos.findMany({
+        where: {
+          OR: [
+            // Inquilinos en contratos de departamentos que le pertenecen
+            {
+              contratos: {
+                some: {
+                  departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) },
+                },
+              },
+            },
+            // Inquilinos asignados directamente a él
+            { propietario_id: BigInt(user.propietarioId || user.userId) },
+          ],
+        },
+        distinct: ["id"],
+        orderBy: { creado_en: "desc" },
+        select: {
+          id: true,
+          nombre: true,
+          apellido: true,
+          dni: true,
+          telefono: true,
+          correo: true,
+          direccion: true,
+          usuario_id: true,
+          propietario_id: true,
+          activo: true,
+        },
+      });
+    } else {
+      // Inquilino no debería poder listar; devolvemos vacío
+      inquilinos = [];
+    }
+
     res.json(inquilinos);
   } catch (error) {
     console.error("[getInquilinos] error:", error);
@@ -46,11 +79,28 @@ export const getInquilinoById = async (req: AuthRequest, res: Response) => {
     if (!user) return res.status(401).json({ error: "No token" });
 
     const { id } = req.params;
-    const where = user.rol === "admin"
-      ? { id: BigInt(id) }
-      : user.rol === "propietario"
-        ? { id: BigInt(id), propietario_id: BigInt(user.userId) }
-        : { id: BigInt(-1) };
+    
+    let where: any = { id: BigInt(id) };
+    
+    // Propietario: solo puede acceder si es dueño del inquilino o si está en sus contratos
+    if (user.rol === "propietario") {
+      where = {
+        id: BigInt(id),
+        OR: [
+          { propietario_id: BigInt(user.propietarioId || user.userId) },
+          {
+            contratos: {
+              some: {
+                departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) },
+              },
+            },
+          },
+        ],
+      };
+    } else if (user.rol !== "admin") {
+      // Inquilino no puede acceder
+      return res.status(403).json({ error: "No autorizado" });
+    }
 
     const inquilino = await prisma.inquilinos.findFirst({
       where,
@@ -93,7 +143,7 @@ export const createInquilino = async (req: AuthRequest, res: Response) => {
     // Propietario: crea inquilinos asociados a sí mismo (ownership)
     // Admin: puede asignar propietario_id explícito
     const propietario_id = user.rol === "propietario"
-      ? BigInt(user.userId)
+      ? BigInt(user.propietarioId || user.userId)
       : req.body?.propietario_id !== undefined && req.body?.propietario_id !== null
         ? BigInt(req.body.propietario_id)
         : null;
@@ -145,8 +195,21 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
     if (!user) return res.status(401).json({ message: "No token" });
 
     if (user.rol === "propietario") {
+      // Propietario solo puede actualizar si es dueño o está en sus contratos
       const exists = await prisma.inquilinos.findFirst({
-        where: { id: BigInt(id), propietario_id: BigInt(user.userId) } as any,
+        where: {
+          id: BigInt(id),
+          OR: [
+            { propietario_id: BigInt(user.propietarioId || user.userId) },
+            {
+              contratos: {
+                some: {
+                  departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) },
+                },
+              },
+            },
+          ],
+        },
         select: { id: true },
       });
       if (!exists) return res.status(403).json({ message: "Sin permisos" });
@@ -216,8 +279,21 @@ export const deleteInquilino = async (req: AuthRequest, res: Response) => {
     if (!user) return res.status(401).json({ message: "No token" });
 
     if (user.rol === "propietario") {
+      // Propietario solo puede eliminar si es dueño o está en sus contratos
       const exists = await prisma.inquilinos.findFirst({
-        where: { id: BigInt(id), propietario_id: BigInt(user.userId) } as any,
+        where: {
+          id: BigInt(id),
+          OR: [
+            { propietario_id: BigInt(user.propietarioId || user.userId) },
+            {
+              contratos: {
+                some: {
+                  departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) },
+                },
+              },
+            },
+          ],
+        },
         select: { id: true },
       });
       if (!exists) return res.status(403).json({ message: "Sin permisos" });

@@ -2,13 +2,15 @@ import { Request, Response } from "express";
 import { prisma } from "../prisma";
 import { AuthRequest, UserRole } from "../middlewares/auth";
 
-function contratosScopeWhere(rol: UserRole, userId: string) {
+function contratosScopeWhere(rol: UserRole, userId: string, propietarioId?: string | null) {
   const userIdBig = BigInt(userId);
   if (rol === "admin") return {};
   if (rol === "propietario") {
+    // Usar propietarioId si está disponible, sino userId
+    const propIdBig = propietarioId ? BigInt(propietarioId) : userIdBig;
     return {
       inquilinos: {
-        propietario_id: userIdBig,
+        propietario_id: propIdBig,
       },
     };
   }
@@ -42,7 +44,7 @@ export const getContratos = async (req: Request, res: Response) => {
     if (!user) return res.status(401).json({ message: "No token" });
 
     const contratos = await prisma.contratos.findMany({
-      where: contratosScopeWhere(user.rol, user.userId),
+      where: contratosScopeWhere(user.rol, user.userId, user.propietarioId),
       include: {
         departamentos: true,
         inquilinos: true,
@@ -68,7 +70,7 @@ export const getContratoById = async (req: Request, res: Response) => {
     const contrato = await prisma.contratos.findFirst({
       where: {
         id: BigInt(id),
-        ...contratosScopeWhere(user.rol, user.userId),
+        ...contratosScopeWhere(user.rol, user.userId, user.propietarioId),
       },
       include: { departamentos: true, inquilinos: true, estados_contrato: true },
     });
@@ -101,16 +103,26 @@ export const createContrato = async (req: Request, res: Response) => {
 
     // propietario: solo puede crear contratos sobre departamentos propios
     if (user.rol === "propietario") {
-      const prop = await prisma.propietarios.findFirst({
-        where: { usuario_id: BigInt(user.userId) },
-        select: { id: true },
-      });
-      if (prop) {
+      const propId = user.propietarioId ? BigInt(user.propietarioId) : null;
+      if (propId) {
         const dep = await prisma.departamentos.findFirst({
-          where: { id: BigInt(departamento_id), propietario_id: prop.id },
+          where: { id: BigInt(departamento_id), propietario_id: propId },
           select: { id: true },
         });
         if (!dep) return res.status(403).json({ message: "Sin permisos" });
+      } else {
+        // Fallback: buscar propietario si el token no lo tiene
+        const prop = await prisma.propietarios.findFirst({
+          where: { usuario_id: BigInt(user.userId) },
+          select: { id: true },
+        });
+        if (prop) {
+          const dep = await prisma.departamentos.findFirst({
+            where: { id: BigInt(departamento_id), propietario_id: prop.id },
+            select: { id: true },
+          });
+          if (!dep) return res.status(403).json({ message: "Sin permisos" });
+        }
       }
     }
 

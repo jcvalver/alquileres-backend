@@ -40,7 +40,7 @@ export const getPagosPorPeriodo = async (req: Request, res: Response) => {
 
     const pagosScope =
       user.rol === "propietario"
-        ? { contratos: { departamentos: { propietario_id: BigInt(user.userId) } } }
+        ? { contratos: { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } } }
         : user.rol === "inquilino"
         ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
         : {};
@@ -70,6 +70,13 @@ export const getPagosPorPeriodo = async (req: Request, res: Response) => {
       ...p,
       monto_esperado: p.monto_esperado.toNumber(),
       monto_pagado: p.monto_pagado.toNumber(),
+      contrato: p.contratos ? {
+        inquilino: p.contratos.inquilinos,
+        departamento: p.contratos.departamentos,
+      } : null,
+      estado: p.estados_pago,
+      contratos: undefined,
+      estados_pago: undefined,
     }));
 
     res.json(pagosConvertidos);
@@ -90,7 +97,7 @@ export const getPagosAtrasados = async (req: Request, res: Response) => {
 
     const pagosScope =
       user.rol === "propietario"
-        ? { contratos: { departamentos: { propietario_id: BigInt(user.userId) } } }
+        ? { contratos: { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } } }
         : user.rol === "inquilino"
         ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
         : {};
@@ -123,6 +130,13 @@ export const getPagosAtrasados = async (req: Request, res: Response) => {
       ...p,
       monto_esperado: p.monto_esperado.toNumber(),
       monto_pagado: p.monto_pagado.toNumber(),
+      contrato: p.contratos ? {
+        inquilino: p.contratos.inquilinos,
+        departamento: p.contratos.departamentos,
+      } : null,
+      estado: p.estados_pago,
+      contratos: undefined,
+      estados_pago: undefined,
     }));
 
     res.json(atrasadosConvertidos);
@@ -147,14 +161,14 @@ export const getDashboard = async (req: Request, res: Response) => {
     // ── Scopes por rol ──────────────────────────────────────
     const contratosScope =
       user.rol === "propietario"
-        ? { departamentos: { propietario_id: BigInt(user.userId) } }
+        ? { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } }
         : user.rol === "inquilino"
         ? { inquilinos: { usuario_id: BigInt(user.userId) } }
         : {};
 
     const pagosScope =
       user.rol === "propietario"
-        ? { contratos: { departamentos: { propietario_id: BigInt(user.userId) } } }
+        ? { contratos: { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } } }
         : user.rol === "inquilino"
         ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
         : {};
@@ -276,7 +290,7 @@ export const getEvolucion = async (req: Request, res: Response) => {
 
     const pagosScope =
       user.rol === "propietario"
-        ? { contratos: { departamentos: { propietario_id: BigInt(user.userId) } } }
+        ? { contratos: { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } } }
         : user.rol === "inquilino"
         ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
         : {};

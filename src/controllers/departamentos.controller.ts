@@ -103,13 +103,18 @@ export const getDepartamentos = async (req: Request, res: Response) => {
 
     let where: any = {};
     if (user.rol === "propietario") {
-      // Get propietario_id for current user
-      const prop = await prisma.propietarios.findFirst({
-        where: { usuario_id: BigInt(user.userId) },
-        select: { id: true },
-      });
-      if (prop) {
-        where.propietario_id = prop.id;
+      // Usar propietarioId del token si está disponible, sino buscar
+      if (user.propietarioId) {
+        where.propietario_id = BigInt(user.propietarioId);
+      } else {
+        // Fallback: buscar propietario si el token no lo tiene
+        const prop = await prisma.propietarios.findFirst({
+          where: { usuario_id: BigInt(user.userId) },
+          select: { id: true },
+        });
+        if (prop) {
+          where.propietario_id = prop.id;
+        }
       }
     }
 
