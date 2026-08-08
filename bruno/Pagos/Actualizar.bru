@@ -1,0 +1,35 @@
+meta {
+  name: Actualizar Pago
+  type: http
+  seq: 6
+}
+
+put {
+  url: http://localhost:4000/api/pagos/1
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "monto_pagado": 1500.00,
+    "periodo": "2025-01-01",
+    "fecha_pago": "2025-01-05",
+    "metodo": "transferencia",
+    "estado_id": 1,
+    "tipo_pago_id": 1,
+    "notas": "Pago de enero"
+  }
+}
+
+note {
+  NOTA: Para agregar comprobante_pago y recibo_pago, se requiere multipart/form-data
+  Este endpoint también soporta:
+  - comprobante_pago (archivo imagen)
+  - recibo_pago (archivo imagen)
+  Pero Bruno no tiene soporte nativo para multipart. Usar Postman o cURL para cargar archivos.
+}

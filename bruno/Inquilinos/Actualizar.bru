@@ -1,0 +1,27 @@
+meta {
+  name: Actualizar Inquilino
+  type: http
+  seq: 4
+}
+
+put {
+  url: http://localhost:4000/api/inquilinos/1
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "nombre": "Juan",
+    "apellido": "García",
+    "dni": "12345678",
+    "telefono": "555-1234",
+    "correo": "juan@example.com",
+    "direccion": "Calle Principal 123",
+    "activo": true
+  }
+}

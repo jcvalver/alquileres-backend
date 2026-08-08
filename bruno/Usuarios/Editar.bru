@@ -1,0 +1,31 @@
+meta {
+  name: Editar Usuario
+  type: http
+  seq: 5
+}
+
+put {
+  url: http://localhost:4000/api/users/1
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "nombre": "Juan García Actualizado",
+    "email": "juan.nuevo@example.com",
+    "password": "NewPass123!",
+    "activo": true
+  }
+}
+
+note {
+  IMPORTANTE - Políticas de Validación:
+  1. NO se puede cambiar el ROL una vez creado el usuario
+  2. NO se puede cambiar la vinculación (propietario_id / inquilino_id) una vez creado
+  3. Solo se pueden editar: nombre, email, password, activo
+}

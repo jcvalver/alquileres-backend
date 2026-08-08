@@ -1,0 +1,27 @@
+meta {
+  name: Listar con usuario_id (DEPRECADO)
+  type: http
+  seq: 8
+}
+
+get {
+  url: http://localhost:4000/api/propietarios
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+note {
+  ⚠️ DEPRECADO - Este archivo es idéntico a Listar.bru
+  
+  ANTES (v1.0.0):
+  - Endpoint público GET /api/propietarios/disponibles/con-usuario-id
+  
+  AHORA (v1.1.0):
+  - Endpoint protegido GET /api/propietarios
+  - Frontend filtra en base a usuario_id
+  
+  Recomendación: Usar solo Listar.bru
+}

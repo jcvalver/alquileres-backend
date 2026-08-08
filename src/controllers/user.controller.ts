@@ -24,14 +24,22 @@ export const getUsers = async (_req: Request, res: Response) => {
     const users = await prisma.usuarios.findMany({
       include: {
         roles: true,
+        propietarios_propietarios_usuario_idTousuarios: {
+          select: { id: true }
+        },
+        inquilinos_inquilinos_usuario_idTousuarios: {
+          select: { id: true }
+        }
       },
       orderBy: { creado_en: "desc" },
     });
     
-    // Normalizar respuesta para que tenga `rol` en lugar de `roles.nombre`
+    // Normalizar respuesta para que tenga `rol` en lugar de `roles.nombre` y agregar propietario_id e inquilino_id
     const normalized = users.map((u: typeof users[0]) => ({
       ...u,
       rol: u.roles?.nombre || "PROPIETARIO",
+      propietario_id: u.propietarios_propietarios_usuario_idTousuarios?.id || null,
+      inquilino_id: u.inquilinos_inquilinos_usuario_idTousuarios?.id || null,
     }));
     
     res.json(normalized);
@@ -49,6 +57,12 @@ export const getUserById = async (req: Request, res: Response) => {
       where: { id: BigInt(id) },
       include: {
         roles: true,
+        propietarios_propietarios_usuario_idTousuarios: {
+          select: { id: true }
+        },
+        inquilinos_inquilinos_usuario_idTousuarios: {
+          select: { id: true }
+        }
       },
     });
 
@@ -57,6 +71,8 @@ export const getUserById = async (req: Request, res: Response) => {
     res.json({
       ...user,
       rol: user.roles?.nombre || "PROPIETARIO",
+      propietario_id: user.propietarios_propietarios_usuario_idTousuarios?.id || null,
+      inquilino_id: user.inquilinos_inquilinos_usuario_idTousuarios?.id || null,
     });
   } catch (error: any) {
     console.error("[getUserById] error:", error);
@@ -99,35 +115,34 @@ export const updateUser = async (req: Request, res: Response) => {
     
     data.actualizado_en = new Date();
 
-    let nuevoRol = currentUser.roles?.nombre;
-
+    // ✅ POLÍTICA: No permitir cambios de rol una vez creado el usuario
     if (rol) {
-      // Buscar el rol por nombre
-      const roleObj = await prisma.roles.findFirst({
-        where: { nombre: String(rol).toLowerCase() },
-      });
-      if (!roleObj) {
-        return res.status(400).json({ error: "Rol inválido" });
+      const requestedRol = String(rol).toLowerCase();
+      const currentRol = currentUser.roles?.nombre?.toLowerCase();
+      
+      if (requestedRol !== currentRol) {
+        return res.status(400).json({ 
+          error: "No se puede cambiar el rol de un usuario existente. Por política, debe crear un nuevo usuario." 
+        });
       }
-      data.rol_id = roleObj.id;
-      nuevoRol = roleObj.nombre;
+    }
 
-      // Si el rol cambió, limpiar vínculos anteriores
-      if (nuevoRol !== currentUser.roles?.nombre) {
-        // Limpiar inquilino anterior si existía
-        if (currentUser.inquilinos_inquilinos_usuario_idTousuarios?.id) {
-          await prisma.inquilinos.update({
-            where: { id: currentUser.inquilinos_inquilinos_usuario_idTousuarios.id },
-            data: { usuario_id: null },
-          });
-        }
-        // Limpiar propietario anterior si existía
-        if (currentUser.propietarios_propietarios_usuario_idTousuarios?.id) {
-          await prisma.propietarios.update({
-            where: { id: currentUser.propietarios_propietarios_usuario_idTousuarios.id },
-            data: { usuario_id: null },
-          });
-        }
+    // ✅ POLÍTICA: No permitir cambios de vinculación (inquilino_id o propietario_id) en EDIT
+    if (inquilino_id !== undefined && inquilino_id !== null) {
+      const currentInquilinoId = currentUser.inquilinos_inquilinos_usuario_idTousuarios?.id;
+      if (String(inquilino_id) !== String(currentInquilinoId || "")) {
+        return res.status(400).json({ 
+          error: "No se puede cambiar la vinculación de un usuario existente" 
+        });
+      }
+    }
+
+    if (propietario_id !== undefined && propietario_id !== null) {
+      const currentPropietarioId = currentUser.propietarios_propietarios_usuario_idTousuarios?.id;
+      if (String(propietario_id) !== String(currentPropietarioId || "")) {
+        return res.status(400).json({ 
+          error: "No se puede cambiar la vinculación de un usuario existente" 
+        });
       }
     }
 
@@ -148,8 +163,18 @@ export const updateUser = async (req: Request, res: Response) => {
       },
     });
 
-    // Establecer nuevos vínculos según el rol
+    // Establecer nuevos vínculos según el rol con validación
     if (updated.roles?.nombre === "inquilino" && inquilino_id) {
+      // Validar que el inquilino no esté vinculado a otro usuario
+      const inq = await prisma.inquilinos.findUnique({
+        where: { id: BigInt(inquilino_id) },
+        select: { usuario_id: true }
+      });
+      if (inq && inq.usuario_id && inq.usuario_id !== BigInt(id)) {
+        return res.status(409).json({ 
+          error: "Este inquilino ya está vinculado a otro usuario" 
+        });
+      }
       await prisma.inquilinos.update({
         where: { id: BigInt(inquilino_id) },
         data: { usuario_id: BigInt(id) },
@@ -157,6 +182,16 @@ export const updateUser = async (req: Request, res: Response) => {
     }
 
     if (updated.roles?.nombre === "propietario" && propietario_id) {
+      // Validar que el propietario no esté vinculado a otro usuario
+      const prop = await prisma.propietarios.findUnique({
+        where: { id: BigInt(propietario_id) },
+        select: { usuario_id: true }
+      });
+      if (prop && prop.usuario_id && prop.usuario_id !== BigInt(id)) {
+        return res.status(409).json({ 
+          error: "Este propietario ya está vinculado a otro usuario" 
+        });
+      }
       await prisma.propietarios.update({
         where: { id: BigInt(propietario_id) },
         data: { usuario_id: BigInt(id) },

@@ -1,0 +1,25 @@
+meta {
+  name: Actualizar Contrato
+  type: http
+  seq: 6
+}
+
+put {
+  url: http://localhost:4000/api/contratos/1
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "fecha_inicio": "2025-01-01",
+    "fecha_fin": "2026-12-31",
+    "monto_mensual": 1500.00,
+    "dia_vencimiento": 5,
+    "estado": "activo"
+  }
+}

@@ -1,0 +1,14 @@
+meta {
+  name: Eliminar Pago
+  type: http
+  seq: 7
+}
+
+delete {
+  url: http://localhost:4000/api/pagos/1
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

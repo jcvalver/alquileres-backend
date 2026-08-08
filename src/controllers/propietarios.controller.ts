@@ -175,7 +175,7 @@ export const getDisponibles = async (req: any, res: Response) => {
       select: {
         id: true,
         nombre: true,
-        dni: true,
+        correo: true,
       },
       orderBy: { nombre: "asc" },
     });
@@ -183,5 +183,43 @@ export const getDisponibles = async (req: any, res: Response) => {
   } catch (error) {
     console.error("[getDisponibles] error:", error);
     res.status(500).json({ error: "Error al obtener propietarios disponibles" });
+  }
+};
+
+// ✅ Obtener TODOS los propietarios (incluyendo los que ya tienen usuario vinculado)
+export const getTodos = async (req: any, res: Response) => {
+  try {
+    const propietarios = await prisma.propietarios.findMany({
+      select: {
+        id: true,
+        nombre: true,
+        correo: true,
+        usuario_id: true,
+      },
+      orderBy: { nombre: "asc" },
+    });
+    res.json(propietarios);
+  } catch (error) {
+    console.error("[getTodos] error:", error);
+    res.status(500).json({ error: "Error al obtener propietarios" });
+  }
+};
+
+// ✅ Obtener propietarios disponibles (sin usuario vinculado) con usuario_id incluido
+export const getDisponiblesConUsuarioId = async (req: any, res: Response) => {
+  try {
+    const propietarios = await prisma.propietarios.findMany({
+      select: {
+        id: true,
+        nombre: true,
+        correo: true,
+        usuario_id: true,
+      },
+      orderBy: { nombre: "asc" },
+    });
+    res.json(propietarios);
+  } catch (error) {
+    console.error("[getDisponiblesConUsuarioId] error:", error);
+    res.status(500).json({ error: "Error al obtener propietarios" });
   }
 };

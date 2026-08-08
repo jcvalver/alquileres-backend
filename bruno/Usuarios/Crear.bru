@@ -1,11 +1,11 @@
 meta {
-  name: Crear Usuario
+  name: Crear Usuario (Usar Auth/Register)
   type: http
   seq: 3
 }
 
 post {
-  url: http://localhost:4000/api/usuarios
+  url: http://localhost:4000/api/auth/register
   body: json
   auth: bearer
 }
@@ -16,8 +16,10 @@ auth:bearer {
 
 body:json {
   {
-    "email": "propietario@example.com",
-    "password": "prop123",
-    "rol_id": 2
+    "nombre": "Nuevo Usuario",
+    "email": "nuevo@example.com",
+    "password": "Pass123!",
+    "rol": "propietario",
+    "propietario_id": "1"
   }
 }

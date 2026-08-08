@@ -7,41 +7,70 @@ Colección de endpoints para probar la API del sistema de gestión de alquileres
 ```
 bruno/
 ├── Auth/
-│   └── Login.bru
-├── Departamentos/
+│   ├── Login.bru
+│   └── Register.bru ⭐ [NUEVO]
+├── Usuarios/
 │   ├── Listar.bru
-│   ├── Crear.bru
+│   ├── ObtenerPorId.bru ⭐ [NUEVO]
+│   ├── Editar.bru ⭐ [NUEVO]
+│   ├── Eliminar.bru ⭐ [NUEVO]
+│   ├── Crear.bru (Redirige a Auth/Register)
+│   └── Me.bru (No implementado)
+├── Propietarios/
+│   ├── Listar.bru (Admin)
+│   ├── ListarDisponibles.bru ✓ [ACTUALIZADO - Ahora Protegido]
+│   ├── ListarTodos.bru ✓ [DEPRECADO - Igual a Listar]
+│   ├── ListarDisponiblesConUsuarioId.bru ✓ [DEPRECADO - Igual a Listar]
 │   ├── ObtenerPorId.bru
+│   ├── Crear.bru
 │   ├── Actualizar.bru
 │   └── Eliminar.bru
 ├── Inquilinos/
 │   ├── Listar.bru
-│   └── Crear.bru
+│   ├── ListarDisponiblesConUsuarioId.bru ✓ [ACTUALIZADO - Ahora Protegido]
+│   ├── ObtenerPorId.bru
+│   ├── Crear.bru
+│   ├── Actualizar.bru
+│   └── Eliminar.bru
+├── Departamentos/
+│   ├── Listar.bru
+│   ├── ObtenerPorId.bru
+│   ├── Crear.bru
+│   ├── Actualizar.bru
+│   ├── Eliminar.bru
+│   └── MiDepartamentoActual.bru ⭐ [NUEVO]
 ├── Contratos/
 │   ├── Listar.bru
+│   ├── ObtenerPorId.bru ⭐ [NUEVO]
 │   ├── Crear.bru
+│   ├── Actualizar.bru ⭐ [NUEVO]
+│   ├── Eliminar.bru ⭐ [NUEVO]
 │   ├── Vigentes.bru
-│   └── Vencidos.bru
+│   ├── Vencidos.bru
+│   ├── PorVencer.bru ⭐ [NUEVO]
+│   └── Resumen.bru ⭐ [NUEVO]
 ├── Pagos/
 │   ├── Listar.bru
+│   ├── ObtenerPorId.bru ⭐ [NUEVO]
 │   ├── Crear.bru
+│   ├── Actualizar.bru ⭐ [NUEVO]
+│   ├── Eliminar.bru ⭐ [NUEVO]
 │   ├── Deudas.bru
-│   └── AgrupadosPorContrato.bru
+│   ├── AgrupadosPorContrato.bru
+│   └── ResumenMensual.bru ⭐ [NUEVO]
 ├── Reportes/
+│   ├── ResumenGeneral.bru ⭐ [NUEVO]
 │   ├── Dashboard.bru
 │   ├── PagosPorPeriodo.bru
 │   ├── Atrasados.bru
 │   ├── Evolucion.bru
 │   └── ContratosActivos.bru
-├── Usuarios/
-│   ├── Listar.bru
-│   ├── Me.bru
-│   └── Crear.bru
 ├── Catalogos/
 │   ├── EstadosDepartamento.bru
 │   ├── EstadosContrato.bru
 │   ├── EstadosPago.bru
 │   └── TiposPago.bru
+├── RESPONSE_SCHEMAS.md ⭐ [NUEVO - Documentación]
 └── bruno.json
 ```
 
@@ -69,14 +98,30 @@ Una vez autenticado, todos los endpoints están listos para usar. El token se in
 
 ## 📋 Flujo de Prueba Recomendado
 
-1. ✅ **Auth > Login** - Obtener token
-2. ✅ **Catalogos** - Ver estados y tipos disponibles
-3. ✅ **Usuarios > Mi Usuario** - Verificar usuario autenticado
-4. ✅ **Departamentos > Listar** - Ver departamentos existentes
-5. ✅ **Inquilinos > Listar** - Ver inquilinos existentes
-6. ✅ **Contratos > Listar** - Ver contratos existentes
-7. ✅ **Pagos > Listar** - Ver pagos registrados
-8. ✅ **Reportes > Dashboard** - Ver resumen general
+### 1️⃣ Autenticación
+- ✅ **Auth > Login** - Obtener token (credenciales: admin@example.com / admin123)
+- ✅ **Auth > Register** - Crear nuevo usuario como admin (requiere token)
+
+### 2️⃣ Gestión de Usuarios
+- ✅ **Usuarios > Listar** - Ver todos los usuarios
+- ✅ **Usuarios > ObtenerPorId** - Obtener usuario específico
+- ✅ **Usuarios > Editar** - Actualizar datos de usuario (⚠️ No permite cambiar rol/vinculación)
+- ✅ **Usuarios > Eliminar** - Eliminar usuario
+
+### 3️⃣ Gestión de Entidades Principales
+- ✅ **Catalogos** - Ver estados y tipos disponibles
+- ✅ **Propietarios** - Listar, obtener, crear, actualizar, eliminar (admin)
+- ✅ **Inquilinos** - Listar, obtener, crear, actualizar, eliminar (admin/propietario)
+- ✅ **Departamentos** - CRUD de departamentos
+- ✅ **Contratos** - CRUD y listado de contratos
+- ✅ **Pagos** - CRUD y deudas
+
+### 4️⃣ Análisis y Reportes
+- ✅ **Reportes > Dashboard** - Resumen general
+- ✅ **Reportes > PagosPorPeriodo** - Análisis de pagos
+- ✅ **Reportes > Atrasados** - Pagos pendientes
+- ✅ **Reportes > Evolucion** - Histórico de datos
+- ✅ **Reportes > ContratosActivos** - Contratos vigentes
 
 ## 🔐 Autenticación
 
@@ -153,12 +198,45 @@ Cada endpoint debe retornar:
 - **404**: Not Found - Recurso no existe
 - **500**: Server Error - Revisar logs del servidor
 
+## ⚠️ Políticas de Validación de Usuarios
+
+### Crear Usuario (POST /api/auth/register)
+**Campos requeridos:**
+- `nombre` (string): Máx 50 caracteres
+- `email` (string): Debe ser único
+- `password` (string): Debe ser fuerte (mayús, minús, número, carácter especial, 6-30 chars)
+- `rol` (string): "admin", "propietario", "inquilino"
+- `propietario_id` (optional): ID del propietario a vincular (si rol=propietario)
+- `inquilino_id` (optional): ID del inquilino a vincular (si rol=inquilino)
+
+**Reglas:**
+- El admin puede crear usuarios con cualquier rol
+- Los usuarios sin autenticación solo pueden crear propietarios (valor por defecto)
+- No se puede crear usuarios sin vinculación cuando se asigna rol propietario/inquilino
+
+### Editar Usuario (PUT /api/users/:id)
+**⚠️ RESTRICCIONES CRÍTICAS:**
+1. ✋ **NO se puede cambiar el ROL** una vez creado
+   - Respuesta 400: "No se puede cambiar el rol de un usuario existente"
+   - Solución: Crear un nuevo usuario
+
+2. ✋ **NO se puede cambiar la vinculación** (propietario_id / inquilino_id)
+   - Respuesta 400: "No se puede cambiar la vinculación de un usuario existente"
+   - Solución: Crear un nuevo usuario si necesita otra vinculación
+
+**Campos editables:**
+- `nombre`
+- `email`
+- `password` (con validación de fortaleza)
+- `activo`
+
 ## 🛠️ Tips
 
 1. **Editar requests**: Haz clic en cualquier request para modificar URL, headers, body
 2. **Guardar variables**: El token se guarda automáticamente en `bruno/environments.json`
 3. **Ver respuestas**: Bruno muestra la respuesta JSON formateada automáticamente
 4. **Historial**: Todos los requests quedan en el historial de Bruno
+5. **Validación de políticas**: Si ves error 400, verifica los campos que intentas cambiar
 
 ## ⚠️ Notas Importantes
 

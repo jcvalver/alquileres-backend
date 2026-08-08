@@ -1,0 +1,31 @@
+meta {
+  name: Registrar Usuario (Admin)
+  type: http
+  seq: 2
+}
+
+post {
+  url: http://localhost:4000/api/auth/register
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "nombre": "Juan García Propietario",
+    "email": "juan.propietario@example.com",
+    "password": "PropPass123!",
+    "rol": "propietario",
+    "propietario_id": "1"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar('userId', res.body.id);
+  }
+}

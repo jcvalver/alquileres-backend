@@ -311,3 +311,24 @@ export const deleteInquilino = async (req: AuthRequest, res: Response) => {
     res.status(500).json({ error: "Error al eliminar inquilino" });
   }
 };
+
+// ✅ Obtener inquilinos disponibles para crear usuario (incluyendo usuario_id)
+export const getDisponiblesConUsuarioId = async (req: any, res: Response) => {
+  try {
+    const inquilinos = await prisma.inquilinos.findMany({
+      select: {
+        id: true,
+        nombre: true,
+        apellido: true,
+        dni: true,
+        correo: true,
+        usuario_id: true,
+      },
+      orderBy: { nombre: "asc" },
+    });
+    res.json(inquilinos);
+  } catch (error) {
+    console.error("[getDisponiblesConUsuarioId] error:", error);
+    res.status(500).json({ error: "Error al obtener inquilinos" });
+  }
+};

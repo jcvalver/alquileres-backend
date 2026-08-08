@@ -5,14 +5,10 @@ import {
   createPropietario,
   updatePropietario,
   deletePropietario,
-  getDisponibles,
 } from "../controllers/propietarios.controller";
 import { authMiddleware, requireRoles } from "../middlewares/auth";
 
 const router = Router();
-
-// Ruta pública para obtener propietarios disponibles
-router.get("/disponibles", getDisponibles);
 
 router.use(authMiddleware);
 

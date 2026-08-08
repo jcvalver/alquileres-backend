@@ -1,0 +1,18 @@
+meta {
+  name: Contratos Por Vencer
+  type: http
+  seq: 8
+}
+
+get {
+  url: http://localhost:4000/api/contratos/por-vencer
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+note {
+  Retorna contratos que están próximos a vencer (dentro de 30 días)
+}

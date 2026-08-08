@@ -1,0 +1,22 @@
+meta {
+  name: Resumen Mensual de Pagos
+  type: http
+  seq: 8
+}
+
+get {
+  url: http://localhost:4000/api/pagos/resumen/mensual?mes=1&anio=2025
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+note {
+  Parámetros de consulta:
+  - mes: número del mes (1-12)
+  - anio: año (YYYY)
+  
+  Retorna estadísticas de pagos para el mes y año especificado
+}
