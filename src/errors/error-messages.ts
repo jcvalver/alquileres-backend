@@ -8,6 +8,7 @@ export const DEFAULT_ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ERROR_CODES.VALIDATION_FAILED]: "Datos inválidos",
   [ERROR_CODES.RESOURCE_NOT_FOUND]: "Recurso no encontrado",
   [ERROR_CODES.CONFLICT_DUPLICATE]: "El registro ya existe",
+  [ERROR_CODES.DEPENDENCY_CONFLICT]: "No se puede completar la operación por dependencias asociadas",
   [ERROR_CODES.FILE_TOO_LARGE]: "Archivo demasiado grande",
   [ERROR_CODES.FILE_INVALID_FIELD]: "Archivo/campo no permitido",
   [ERROR_CODES.FILE_UPLOAD_ERROR]: "Error subiendo archivo",

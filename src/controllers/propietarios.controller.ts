@@ -1,4 +1,6 @@
 import { Response } from "express";
+import { ERROR_CODES } from "../errors/error-codes";
+import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 import { AuthRequest } from "../middlewares/auth";
 
@@ -6,11 +8,19 @@ import { AuthRequest } from "../middlewares/auth";
 export const getPropietarios = async (req: AuthRequest, res: Response) => {
   try {
     const user = req.user;
-    if (!user) return res.status(401).json({ error: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     // Solo ADMIN puede listar propietarios
     if (user.rol !== "admin") {
-      return res.status(403).json({ message: "Sin permisos" });
+      return sendError(req, res, {
+        status: 403,
+        code: ERROR_CODES.AUTH_FORBIDDEN,
+      });
     }
 
     const propietarios = await prisma.propietarios.findMany({
@@ -29,7 +39,11 @@ export const getPropietarios = async (req: AuthRequest, res: Response) => {
     res.json(propietarios);
   } catch (error) {
     console.error("[getPropietarios] error:", error);
-    res.status(500).json({ error: "Error al obtener propietarios" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener propietarios",
+    });
   }
 };
 
@@ -37,11 +51,19 @@ export const getPropietarios = async (req: AuthRequest, res: Response) => {
 export const getPropietarioById = async (req: AuthRequest, res: Response) => {
   try {
     const user = req.user;
-    if (!user) return res.status(401).json({ error: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     // Solo ADMIN puede ver propietarios individuales
     if (user.rol !== "admin") {
-      return res.status(403).json({ message: "Sin permisos" });
+      return sendError(req, res, {
+        status: 403,
+        code: ERROR_CODES.AUTH_FORBIDDEN,
+      });
     }
 
     const { id } = req.params;
@@ -65,12 +87,20 @@ export const getPropietarioById = async (req: AuthRequest, res: Response) => {
       },
     });
     if (!propietario) {
-      return res.status(404).json({ error: "Propietario no encontrado" });
+      return sendError(req, res, {
+        status: 404,
+        code: ERROR_CODES.RESOURCE_NOT_FOUND,
+        message: "Propietario no encontrado",
+      });
     }
     res.json(propietario);
   } catch (error) {
     console.error("[getPropietarioById] error:", error);
-    res.status(500).json({ error: "Error al obtener propietario" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener propietario",
+    });
   }
 };
 
@@ -80,16 +110,28 @@ export const createPropietario = async (req: AuthRequest, res: Response) => {
     const { nombre, dni, telefono, correo, activo } = req.body;
 
     const user = req.user;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     // Solo ADMIN puede crear propietarios
     if (user.rol !== "admin") {
-      return res.status(403).json({ message: "Sin permisos" });
+      return sendError(req, res, {
+        status: 403,
+        code: ERROR_CODES.AUTH_FORBIDDEN,
+      });
     }
 
     // Validar campos requeridos
     if (!nombre) {
-      return res.status(400).json({ error: "El nombre es requerido" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "El nombre es requerido",
+      });
     }
 
     const nuevo = await prisma.propietarios.create({
@@ -105,7 +147,11 @@ export const createPropietario = async (req: AuthRequest, res: Response) => {
     res.status(201).json(nuevo);
   } catch (error) {
     console.error("[createPropietario] error:", error);
-    res.status(500).json({ error: "Error al crear propietario" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al crear propietario",
+    });
   }
 };
 
@@ -116,11 +162,19 @@ export const updatePropietario = async (req: AuthRequest, res: Response) => {
     const { nombre, dni, telefono, correo, activo } = req.body;
 
     const user = req.user;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     // Solo ADMIN puede actualizar propietarios
     if (user.rol !== "admin") {
-      return res.status(403).json({ message: "Sin permisos" });
+      return sendError(req, res, {
+        status: 403,
+        code: ERROR_CODES.AUTH_FORBIDDEN,
+      });
     }
 
     const actualizado = await prisma.propietarios.update({
@@ -137,7 +191,11 @@ export const updatePropietario = async (req: AuthRequest, res: Response) => {
     res.json(actualizado);
   } catch (error) {
     console.error("[updatePropietario] error:", error);
-    res.status(500).json({ error: "Error al actualizar propietario" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al actualizar propietario",
+    });
   }
 };
 
@@ -147,11 +205,19 @@ export const deletePropietario = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
 
     const user = req.user;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     // Solo ADMIN puede eliminar propietarios
     if (user.rol !== "admin") {
-      return res.status(403).json({ message: "Sin permisos" });
+      return sendError(req, res, {
+        status: 403,
+        code: ERROR_CODES.AUTH_FORBIDDEN,
+      });
     }
 
     await prisma.propietarios.delete({
@@ -161,9 +227,17 @@ export const deletePropietario = async (req: AuthRequest, res: Response) => {
   } catch (error: any) {
     console.error("[deletePropietario] error:", error);
     if (error?.code === "P2003") {
-      return res.status(409).json({ error: "No se puede eliminar el propietario porque tiene departamentos o contratos asociados." });
+      return sendError(req, res, {
+        status: 409,
+        code: ERROR_CODES.DEPENDENCY_CONFLICT,
+        message: "No se puede eliminar el propietario porque tiene departamentos o contratos asociados.",
+      });
     }
-    res.status(500).json({ error: "Error al eliminar propietario" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al eliminar propietario",
+    });
   }
 };
 
@@ -182,7 +256,11 @@ export const getDisponibles = async (req: any, res: Response) => {
     res.json(propietarios);
   } catch (error) {
     console.error("[getDisponibles] error:", error);
-    res.status(500).json({ error: "Error al obtener propietarios disponibles" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener propietarios disponibles",
+    });
   }
 };
 
@@ -201,7 +279,11 @@ export const getTodos = async (req: any, res: Response) => {
     res.json(propietarios);
   } catch (error) {
     console.error("[getTodos] error:", error);
-    res.status(500).json({ error: "Error al obtener propietarios" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener propietarios",
+    });
   }
 };
 
@@ -220,6 +302,10 @@ export const getDisponiblesConUsuarioId = async (req: any, res: Response) => {
     res.json(propietarios);
   } catch (error) {
     console.error("[getDisponiblesConUsuarioId] error:", error);
-    res.status(500).json({ error: "Error al obtener propietarios" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener propietarios",
+    });
   }
 };

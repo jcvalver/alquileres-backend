@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 import fs from "fs";
 import path from "path";
+import { ERROR_CODES } from "../errors/error-codes";
+import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 import { fileTypeFromFile } from "file-type";
 import { storageConfig } from "../config/storage";
@@ -39,7 +41,11 @@ export const getPagos = async (req: Request, res: Response) => {
     res.json(pagos);
   } catch (error) {
     console.error("[getPagos] error:", error);
-    res.status(500).json({ error: "Error al obtener pagos" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener pagos",
+    });
   }
 };
 
@@ -71,16 +77,30 @@ export const getPagoById = async (req: Request, res: Response) => {
         where,
         select: { id: true },
       });
-      if (!scoped) return res.status(404).json({ error: "Pago no encontrado" });
+      if (!scoped) {
+        return sendError(req, res, {
+          status: 404,
+          code: ERROR_CODES.RESOURCE_NOT_FOUND,
+          message: "Pago no encontrado",
+        });
+      }
     }
 
     if (!pago) {
-      return res.status(404).json({ error: "Pago no encontrado" });
+      return sendError(req, res, {
+        status: 404,
+        code: ERROR_CODES.RESOURCE_NOT_FOUND,
+        message: "Pago no encontrado",
+      });
     }
     res.json(pago);
   } catch (error) {
     console.error("[getPagoById] error:", error);
-    res.status(500).json({ error: "Error al obtener pago" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener pago",
+    });
   }
 };
 
@@ -102,7 +122,11 @@ export const createPago = async (req: Request, res: Response) => {
       const tipo = await fileTypeFromFile(comprobanteFile.path).catch(() => null);
       if (!tipo || !tipo.mime.startsWith("image/")) {
         try { fs.unlinkSync(comprobanteFile.path); } catch (e) { /* ignore */ }
-        return res.status(400).json({ error: "Sólo se permiten archivos de imagen como comprobante" });
+        return sendError(req, res, {
+          status: 400,
+          code: ERROR_CODES.VALIDATION_FAILED,
+          message: "Sólo se permiten archivos de imagen como comprobante",
+        });
       }
 
       if (storageConfig.provider === "supabase") {
@@ -122,7 +146,11 @@ export const createPago = async (req: Request, res: Response) => {
       const tipoRec = await fileTypeFromFile(reciboFile.path).catch(() => null);
       if (!tipoRec || !tipoRec.mime.startsWith("image/")) {
         try { fs.unlinkSync(reciboFile.path); } catch (e) { /* ignore */ }
-        return res.status(400).json({ error: "Sólo se permiten archivos de imagen como recibo" });
+        return sendError(req, res, {
+          status: 400,
+          code: ERROR_CODES.VALIDATION_FAILED,
+          message: "Sólo se permiten archivos de imagen como recibo",
+        });
       }
 
       if (storageConfig.provider === "supabase") {
@@ -157,7 +185,12 @@ export const createPago = async (req: Request, res: Response) => {
     res.status(201).json(nuevo);
   } catch (error: any) {
     console.error("❌ Error en createPago:", error);
-    res.status(500).json({ error: "Error al crear pago", detalle: error.message });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al crear pago",
+      details: error.message,
+    });
   }
 };
 
@@ -174,7 +207,13 @@ export const updatePago = async (req: Request, res: Response) => {
 
   // traer pago actual para poder borrar comprobante/recibo anterior si aplica
   const pagoActual = await prisma.pagos.findUnique({ where: { id: BigInt(id) } });
-    if (!pagoActual) return res.status(404).json({ error: "Pago no encontrado" });
+    if (!pagoActual) {
+      return sendError(req, res, {
+        status: 404,
+        code: ERROR_CODES.RESOURCE_NOT_FOUND,
+        message: "Pago no encontrado",
+      });
+    }
     let comprobantePath = pagoActual.comprobante_pago || null;
   let reciboPath = pagoActual.recibo_pago || null;
 
@@ -183,7 +222,11 @@ export const updatePago = async (req: Request, res: Response) => {
       const tipo = await fileTypeFromFile(comprobanteFile.path).catch(() => null);
       if (!tipo || !tipo.mime.startsWith("image/")) {
         try { fs.unlinkSync(comprobanteFile.path); } catch (e) { /* ignore */ }
-        return res.status(400).json({ error: "Sólo se permiten archivos de imagen como comprobante" });
+        return sendError(req, res, {
+          status: 400,
+          code: ERROR_CODES.VALIDATION_FAILED,
+          message: "Sólo se permiten archivos de imagen como comprobante",
+        });
       }
 
       // borrar anterior si existe
@@ -213,7 +256,11 @@ export const updatePago = async (req: Request, res: Response) => {
       const tipoRec = await fileTypeFromFile(reciboFile.path).catch(() => null);
       if (!tipoRec || !tipoRec.mime.startsWith("image/")) {
         try { fs.unlinkSync(reciboFile.path); } catch (e) { /* ignore */ }
-        return res.status(400).json({ error: "Sólo se permiten archivos de imagen como recibo" });
+        return sendError(req, res, {
+          status: 400,
+          code: ERROR_CODES.VALIDATION_FAILED,
+          message: "Sólo se permiten archivos de imagen como recibo",
+        });
       }
 
       if (pagoActual.recibo_pago) {
@@ -257,7 +304,12 @@ export const updatePago = async (req: Request, res: Response) => {
     res.json(actualizado);
   } catch (error: any) {
     console.error("❌ Error en updatePago:", error);
-    res.status(500).json({ error: "Error al actualizar pago", detalle: error.message });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al actualizar pago",
+      details: error.message,
+    });
   }
 };
 
@@ -271,7 +323,11 @@ export const deletePago = async (req: Request, res: Response) => {
     res.json({ message: "Pago eliminado correctamente" });
   } catch (error) {
     console.error("[deletePago] error:", error);
-    res.status(500).json({ error: "Error al eliminar pago" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al eliminar pago",
+    });
   }
 };
 
@@ -296,7 +352,11 @@ export const getPagosByContrato = async (req: Request, res: Response) => {
     res.json(pagos);
   } catch (error) {
     console.error("[getPagosByContrato] error:", error);
-    res.status(500).json({ error: "Error al obtener pagos por contrato" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener pagos por contrato",
+    });
   }
 };
 
@@ -333,7 +393,11 @@ export const getDeudas = async (_req: Request, res: Response) => {
     res.json(deudas);
   } catch (error) {
     console.error("[getDeudas] error:", error);
-    res.status(500).json({ error: "Error al obtener deudas activas" });
+    return sendError(_req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener deudas activas",
+    });
   }
 };
 
@@ -372,7 +436,11 @@ export const getResumenMensual = async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("[getResumenMensual] error:", error);
-    res.status(500).json({ error: "Error al generar resumen mensual" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al generar resumen mensual",
+    });
   }
 };
 
@@ -436,6 +504,10 @@ export const getPagosAgrupadosPorContrato = async (req: Request, res: Response) 
     res.json(resultado);
   } catch (error) {
     console.error("❌ Error en getPagosAgrupadosPorContrato:", error);
-    res.status(500).json({ error: "Error al obtener pagos agrupados por contrato" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener pagos agrupados por contrato",
+    });
   }
 };

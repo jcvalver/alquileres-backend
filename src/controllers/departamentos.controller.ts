@@ -1,5 +1,7 @@
 import { Request, Response } from "express";
 import { Prisma } from "@prisma/client";
+import { ERROR_CODES } from "../errors/error-codes";
+import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 import { AuthRequest } from "../middlewares/auth";
 
@@ -7,8 +9,18 @@ import { AuthRequest } from "../middlewares/auth";
 export const getMiDepartamentoActual = async (req: Request, res: Response) => {
   try {
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
-    if (user.rol !== "inquilino") return res.status(403).json({ message: "Sin permisos" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
+    if (user.rol !== "inquilino") {
+      return sendError(req, res, {
+        status: 403,
+        code: ERROR_CODES.AUTH_FORBIDDEN,
+      });
+    }
 
     // Get estado_id for "activo" contratos
     const estadoActivo = await prisma.estados_contrato.findFirst({
@@ -32,13 +44,21 @@ export const getMiDepartamentoActual = async (req: Request, res: Response) => {
     });
 
     if (!contrato?.departamentos) {
-      return res.status(404).json({ message: "No tenés un contrato activo" });
+      return sendError(req, res, {
+        status: 404,
+        code: ERROR_CODES.RESOURCE_NOT_FOUND,
+        message: "No tienes un contrato activo",
+      });
     }
 
     return res.json(contrato.departamentos);
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Error al obtener departamento actual" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener departamento actual",
+    });
   }
 };
 
@@ -46,7 +66,12 @@ export const getMiDepartamentoActual = async (req: Request, res: Response) => {
 export const createDepartamento = async (req: Request, res: Response) => {
   try {
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     const { propietario_id, nombre, direccion, descripcion, precio_mensual, estado } = req.body;
 
@@ -62,7 +87,11 @@ export const createDepartamento = async (req: Request, res: Response) => {
     }
 
     if (!ownerId) {
-      return res.status(400).json({ error: "propietario_id es requerido" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "propietario_id es requerido",
+      });
     }
 
     // Resolve estado_id: use provided estado string to find id, default to "disponible"
@@ -72,7 +101,11 @@ export const createDepartamento = async (req: Request, res: Response) => {
       select: { id: true },
     });
     if (!estadoRecord) {
-      return res.status(400).json({ error: `Estado '${estadoNombre}' no encontrado` });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: `Estado '${estadoNombre}' no encontrado`,
+      });
     }
 
     const departamento = await prisma.departamentos.create({
@@ -91,7 +124,11 @@ export const createDepartamento = async (req: Request, res: Response) => {
     res.json(departamento);
   } catch (error) {
     console.error(error);
-    res.status(500).json({ error: "Error al crear departamento" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al crear departamento",
+    });
   }
 };
 
@@ -99,7 +136,12 @@ export const createDepartamento = async (req: Request, res: Response) => {
 export const getDepartamentos = async (req: Request, res: Response) => {
   try {
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     let where: any = {};
     if (user.rol === "propietario") {
@@ -146,7 +188,11 @@ export const getDepartamentos = async (req: Request, res: Response) => {
     res.json(result);
   } catch (error) {
     console.error(error);
-    res.status(500).json({ error: "Error al listar departamentos" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al listar departamentos",
+    });
   }
 };
 
@@ -156,7 +202,12 @@ export const getDepartamentoById = async (req: Request, res: Response) => {
     const { id } = req.params;
 
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     let where: any = { id: BigInt(id) };
     if (user.rol === "propietario") {
@@ -175,13 +226,21 @@ export const getDepartamentoById = async (req: Request, res: Response) => {
     });
 
     if (!departamento) {
-      return res.status(404).json({ error: "Departamento no encontrado" });
+      return sendError(req, res, {
+        status: 404,
+        code: ERROR_CODES.RESOURCE_NOT_FOUND,
+        message: "Departamento no encontrado",
+      });
     }
 
     res.json(departamento);
   } catch (error) {
     console.error(error);
-    res.status(500).json({ error: "Error al obtener departamento" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener departamento",
+    });
   }
 };
 
@@ -192,7 +251,12 @@ export const updateDepartamento = async (req: Request, res: Response) => {
     const { propietario_id, nombre, direccion, descripcion, precio_mensual, estado } = req.body;
 
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     if (user.rol === "propietario") {
       const prop = await prisma.propietarios.findFirst({
@@ -204,7 +268,12 @@ export const updateDepartamento = async (req: Request, res: Response) => {
           where: { id: BigInt(id), propietario_id: prop.id },
           select: { id: true },
         });
-        if (!exists) return res.status(403).json({ message: "Sin permisos" });
+        if (!exists) {
+          return sendError(req, res, {
+            status: 403,
+            code: ERROR_CODES.AUTH_FORBIDDEN,
+          });
+        }
       }
     }
 
@@ -233,7 +302,11 @@ export const updateDepartamento = async (req: Request, res: Response) => {
     res.json(departamento);
   } catch (error) {
     console.error(error);
-    res.status(500).json({ error: "Error al actualizar departamento" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al actualizar departamento",
+    });
   }
 };
 
@@ -243,7 +316,12 @@ export const deleteDepartamento = async (req: Request, res: Response) => {
     const { id } = req.params;
 
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     if (user.rol === "propietario") {
       const prop = await prisma.propietarios.findFirst({
@@ -255,7 +333,12 @@ export const deleteDepartamento = async (req: Request, res: Response) => {
           where: { id: BigInt(id), propietario_id: prop.id },
           select: { id: true },
         });
-        if (!exists) return res.status(403).json({ message: "Sin permisos" });
+        if (!exists) {
+          return sendError(req, res, {
+            status: 403,
+            code: ERROR_CODES.AUTH_FORBIDDEN,
+          });
+        }
       }
     }
 
@@ -267,9 +350,17 @@ export const deleteDepartamento = async (req: Request, res: Response) => {
   } catch (error) {
     console.error("[deleteDepartamento] error:", error);
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
-      return res.status(409).json({ error: "No se puede eliminar el departamento porque tiene contratos asociados." });
+      return sendError(req, res, {
+        status: 409,
+        code: ERROR_CODES.DEPENDENCY_CONFLICT,
+        message: "No se puede eliminar el departamento porque tiene contratos asociados.",
+      });
     }
-    res.status(500).json({ error: "Error al eliminar departamento" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al eliminar departamento",
+    });
   }
 };
 

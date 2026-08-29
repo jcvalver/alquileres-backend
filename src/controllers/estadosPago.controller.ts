@@ -1,4 +1,6 @@
 import { Request, Response } from "express";
+import { ERROR_CODES } from "../errors/error-codes";
+import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 
 // ✅ Obtener todos los estados de pago
@@ -10,7 +12,11 @@ export const getEstadosPago = async (req: Request, res: Response) => {
     res.json(estados);
   } catch (error) {
     console.error("[getEstadosPago] error:", error);
-    res.status(500).json({ error: "Error al obtener estados de pago" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener estados de pago",
+    });
   }
 };
 
@@ -23,13 +29,21 @@ export const getEstadoPagoById = async (req: Request, res: Response) => {
     });
 
     if (!estado) {
-      return res.status(404).json({ error: "Estado de pago no encontrado" });
+      return sendError(req, res, {
+        status: 404,
+        code: ERROR_CODES.RESOURCE_NOT_FOUND,
+        message: "Estado de pago no encontrado",
+      });
     }
 
     res.json(estado);
   } catch (error) {
     console.error("[getEstadoPagoById] error:", error);
-    res.status(500).json({ error: "Error al obtener estado de pago" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener estado de pago",
+    });
   }
 };
 
@@ -45,7 +59,11 @@ export const createEstadoPago = async (req: Request, res: Response) => {
     res.status(201).json(nuevo);
   } catch (error) {
     console.error("[createEstadoPago] error:", error);
-    res.status(500).json({ error: "Error al crear estado de pago" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al crear estado de pago",
+    });
   }
 };
 
@@ -63,7 +81,11 @@ export const updateEstadoPago = async (req: Request, res: Response) => {
     res.json(actualizado);
   } catch (error) {
     console.error("[updateEstadoPago] error:", error);
-    res.status(500).json({ error: "Error al actualizar estado de pago" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al actualizar estado de pago",
+    });
   }
 };
 
@@ -79,6 +101,10 @@ export const deleteEstadoPago = async (req: Request, res: Response) => {
     res.json({ message: "Estado de pago eliminado correctamente" });
   } catch (error) {
     console.error("[deleteEstadoPago] error:", error);
-    res.status(500).json({ error: "Error al eliminar estado de pago" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al eliminar estado de pago",
+    });
   }
 };

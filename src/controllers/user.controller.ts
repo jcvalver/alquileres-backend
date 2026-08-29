@@ -1,5 +1,7 @@
 import { Request, Response } from "express";
 import bcrypt from "bcrypt";
+import { ERROR_CODES } from "../errors/error-codes";
+import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 
 // ✅ Función auxiliar: Validar contraseña fuerte
@@ -45,7 +47,11 @@ export const getUsers = async (_req: Request, res: Response) => {
     res.json(normalized);
   } catch (error: any) {
     console.error("[getUsers] error:", error);
-    res.status(500).json({ error: "Error al obtener usuarios" });
+    return sendError(_req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener usuarios",
+    });
   }
 };
 
@@ -66,7 +72,13 @@ export const getUserById = async (req: Request, res: Response) => {
       },
     });
 
-    if (!user) return res.status(404).json({ error: "Usuario no encontrado" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 404,
+        code: ERROR_CODES.RESOURCE_NOT_FOUND,
+        message: "Usuario no encontrado",
+      });
+    }
 
     res.json({
       ...user,
@@ -76,7 +88,11 @@ export const getUserById = async (req: Request, res: Response) => {
     });
   } catch (error: any) {
     console.error("[getUserById] error:", error);
-    res.status(500).json({ error: "Error al obtener usuario" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener usuario",
+    });
   }
 };
 
@@ -88,10 +104,18 @@ export const updateUser = async (req: Request, res: Response) => {
 
     // Validaciones
     if (nombre && String(nombre).trim().length === 0) {
-      return res.status(400).json({ error: "El nombre no puede estar vacío" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "El nombre no puede estar vacío",
+      });
     }
     if (email && String(email).trim().length === 0) {
-      return res.status(400).json({ error: "El email no puede estar vacío" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "El email no puede estar vacío",
+      });
     }
 
     // Obtener usuario actual con relaciones para detectar cambios de rol
@@ -104,7 +128,11 @@ export const updateUser = async (req: Request, res: Response) => {
       },
     });
     if (!currentUser) {
-      return res.status(404).json({ error: "Usuario no encontrado" });
+      return sendError(req, res, {
+        status: 404,
+        code: ERROR_CODES.RESOURCE_NOT_FOUND,
+        message: "Usuario no encontrado",
+      });
     }
 
     const data: any = {};
@@ -121,8 +149,10 @@ export const updateUser = async (req: Request, res: Response) => {
       const currentRol = currentUser.roles?.nombre?.toLowerCase();
       
       if (requestedRol !== currentRol) {
-        return res.status(400).json({ 
-          error: "No se puede cambiar el rol de un usuario existente. Por política, debe crear un nuevo usuario." 
+        return sendError(req, res, {
+          status: 400,
+          code: ERROR_CODES.VALIDATION_FAILED,
+          message: "No se puede cambiar el rol de un usuario existente. Por política, debe crear un nuevo usuario.",
         });
       }
     }
@@ -131,8 +161,10 @@ export const updateUser = async (req: Request, res: Response) => {
     if (inquilino_id !== undefined && inquilino_id !== null) {
       const currentInquilinoId = currentUser.inquilinos_inquilinos_usuario_idTousuarios?.id;
       if (String(inquilino_id) !== String(currentInquilinoId || "")) {
-        return res.status(400).json({ 
-          error: "No se puede cambiar la vinculación de un usuario existente" 
+        return sendError(req, res, {
+          status: 400,
+          code: ERROR_CODES.VALIDATION_FAILED,
+          message: "No se puede cambiar la vinculación de un usuario existente",
         });
       }
     }
@@ -140,8 +172,10 @@ export const updateUser = async (req: Request, res: Response) => {
     if (propietario_id !== undefined && propietario_id !== null) {
       const currentPropietarioId = currentUser.propietarios_propietarios_usuario_idTousuarios?.id;
       if (String(propietario_id) !== String(currentPropietarioId || "")) {
-        return res.status(400).json({ 
-          error: "No se puede cambiar la vinculación de un usuario existente" 
+        return sendError(req, res, {
+          status: 400,
+          code: ERROR_CODES.VALIDATION_FAILED,
+          message: "No se puede cambiar la vinculación de un usuario existente",
         });
       }
     }
@@ -150,7 +184,11 @@ export const updateUser = async (req: Request, res: Response) => {
       // Validar contraseña fuerte
       const validation = validateStrongPassword(password);
       if (!validation.valid) {
-        return res.status(400).json({ error: validation.error });
+        return sendError(req, res, {
+          status: 400,
+          code: ERROR_CODES.VALIDATION_FAILED,
+          message: validation.error || "Contraseña inválida",
+        });
       }
       data.password_hash = await bcrypt.hash(password.trim(), 10);
     }
@@ -171,8 +209,10 @@ export const updateUser = async (req: Request, res: Response) => {
         select: { usuario_id: true }
       });
       if (inq && inq.usuario_id && inq.usuario_id !== BigInt(id)) {
-        return res.status(409).json({ 
-          error: "Este inquilino ya está vinculado a otro usuario" 
+        return sendError(req, res, {
+          status: 409,
+          code: ERROR_CODES.CONFLICT_DUPLICATE,
+          message: "Este inquilino ya está vinculado a otro usuario",
         });
       }
       await prisma.inquilinos.update({
@@ -188,8 +228,10 @@ export const updateUser = async (req: Request, res: Response) => {
         select: { usuario_id: true }
       });
       if (prop && prop.usuario_id && prop.usuario_id !== BigInt(id)) {
-        return res.status(409).json({ 
-          error: "Este propietario ya está vinculado a otro usuario" 
+        return sendError(req, res, {
+          status: 409,
+          code: ERROR_CODES.CONFLICT_DUPLICATE,
+          message: "Este propietario ya está vinculado a otro usuario",
         });
       }
       await prisma.propietarios.update({
@@ -209,22 +251,47 @@ export const updateUser = async (req: Request, res: Response) => {
         // Duplicado único: nombre o email
         const target = error.meta?.target as string[] | undefined;
         if (target && target.includes("nombre")) {
-          return res.status(409).json({ error: "Este nombre de usuario ya está registrado" });
+          return sendError(req, res, {
+            status: 409,
+            code: ERROR_CODES.CONFLICT_DUPLICATE,
+            message: "Este nombre de usuario ya está registrado",
+          });
         } else if (target && target.includes("email")) {
-          return res.status(409).json({ error: "Ya existe un usuario con ese email" });
+          return sendError(req, res, {
+            status: 409,
+            code: ERROR_CODES.CONFLICT_DUPLICATE,
+            message: "Ya existe un usuario con ese email",
+          });
         }
-        return res.status(409).json({ error: "Este registro ya existe" });
+        return sendError(req, res, {
+          status: 409,
+          code: ERROR_CODES.CONFLICT_DUPLICATE,
+          message: "Este registro ya existe",
+        });
       }
       if (error.code === "P2025") {
         // Usuario no encontrado
-        return res.status(404).json({ error: "Usuario no encontrado" });
+        return sendError(req, res, {
+          status: 404,
+          code: ERROR_CODES.RESOURCE_NOT_FOUND,
+          message: "Usuario no encontrado",
+        });
       }
       if (error.code === "P2003") {
         // Foreign key error
-        return res.status(400).json({ error: "El inquilino o propietario especificado no existe" });
+        return sendError(req, res, {
+          status: 400,
+          code: ERROR_CODES.VALIDATION_FAILED,
+          message: "El inquilino o propietario especificado no existe",
+        });
       }
     
-    res.status(500).json({ error: "Error al actualizar usuario", details: error.message });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al actualizar usuario",
+      details: error.message,
+    });
   }
 };
 
@@ -243,13 +310,25 @@ export const deleteUser = async (req: Request, res: Response) => {
     
     if (error?.code === "P2025") {
         // Usuario no encontrado
-        return res.status(404).json({ error: "Usuario no encontrado" });
+        return sendError(req, res, {
+          status: 404,
+          code: ERROR_CODES.RESOURCE_NOT_FOUND,
+          message: "Usuario no encontrado",
+        });
       }
       if (error.code === "P2003") {
         // Constraint de usuario referenciado en otras tablas
-        return res.status(409).json({ error: "No se puede eliminar el usuario porque está referenciado en otras tablas" });
+        return sendError(req, res, {
+          status: 409,
+          code: ERROR_CODES.DEPENDENCY_CONFLICT,
+          message: "No se puede eliminar el usuario porque está referenciado en otras tablas",
+        });
       }
     
-    res.status(500).json({ error: "Error al eliminar usuario" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al eliminar usuario",
+    });
   }
 };

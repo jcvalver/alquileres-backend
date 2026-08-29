@@ -1,4 +1,6 @@
 import { Request, Response } from "express";
+import { ERROR_CODES } from "../errors/error-codes";
+import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 import { AuthRequest } from "../middlewares/auth";
 
@@ -23,7 +25,11 @@ export const getResumenGeneral = async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("[getResumenGeneral] error:", error);
-    res.status(500).json({ error: "Error al generar resumen general" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al generar resumen general",
+    });
   }
 };
 
@@ -32,10 +38,19 @@ export const getPagosPorPeriodo = async (req: Request, res: Response) => {
   try {
     const { year, month } = req.query;
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     if (!year || !month) {
-      return res.status(400).json({ error: "Debe proporcionar year y month" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "Debe proporcionar year y month",
+      });
     }
 
     const pagosScope =
@@ -82,7 +97,11 @@ export const getPagosPorPeriodo = async (req: Request, res: Response) => {
     res.json(pagosConvertidos);
   } catch (error) {
     console.error("[getPagosPorPeriodo] error:", error);
-    res.status(500).json({ error: "Error al obtener pagos por periodo" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener pagos por periodo",
+    });
   }
 };
 
@@ -90,7 +109,12 @@ export const getPagosPorPeriodo = async (req: Request, res: Response) => {
 export const getPagosAtrasados = async (req: Request, res: Response) => {
   try {
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     const hoy = new Date();
     const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
@@ -142,7 +166,11 @@ export const getPagosAtrasados = async (req: Request, res: Response) => {
     res.json(atrasadosConvertidos);
   } catch (error) {
     console.error("[getPagosAtrasados] error:", error);
-    res.status(500).json({ error: "Error al obtener pagos atrasados" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener pagos atrasados",
+    });
   }
 };
 
@@ -150,7 +178,12 @@ export const getPagosAtrasados = async (req: Request, res: Response) => {
 export const getDashboard = async (req: Request, res: Response) => {
   try {
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     const hoy = new Date();
     const en30dias = new Date(hoy);
@@ -276,7 +309,11 @@ export const getDashboard = async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("[getDashboard] error:", error);
-    res.status(500).json({ error: "Error al obtener dashboard" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener dashboard",
+    });
   }
 };
 
@@ -284,7 +321,12 @@ export const getDashboard = async (req: Request, res: Response) => {
 export const getEvolucion = async (req: Request, res: Response) => {
   try {
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     const meses = Math.min(Number(req.query.meses) || 6, 12);
 
@@ -319,7 +361,11 @@ export const getEvolucion = async (req: Request, res: Response) => {
     res.json(resultado);
   } catch (error) {
     console.error("[getEvolucion] error:", error);
-    res.status(500).json({ error: "Error al obtener evolución" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener evolución",
+    });
   }
 };
 
@@ -341,6 +387,10 @@ export const getContratosActivos = async (req: Request, res: Response) => {
     res.json(contratos);
   } catch (error) {
     console.error("[getContratosActivos] error:", error);
-    res.status(500).json({ error: "Error al obtener contratos activos" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener contratos activos",
+    });
   }
 };

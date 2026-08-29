@@ -1,5 +1,7 @@
 import { Response } from "express";
 import { Prisma } from "@prisma/client";
+import { ERROR_CODES } from "../errors/error-codes";
+import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 import { AuthRequest } from "../middlewares/auth";
 
@@ -7,7 +9,12 @@ import { AuthRequest } from "../middlewares/auth";
 export const getInquilinos = async (req: AuthRequest, res: Response) => {
   try {
     const user = req.user;
-    if (!user) return res.status(401).json({ error: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     let inquilinos: any[] = [];
 
@@ -68,7 +75,11 @@ export const getInquilinos = async (req: AuthRequest, res: Response) => {
     res.json(inquilinos);
   } catch (error) {
     console.error("[getInquilinos] error:", error);
-    res.status(500).json({ error: "Error al obtener inquilinos" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener inquilinos",
+    });
   }
 };
 
@@ -76,7 +87,12 @@ export const getInquilinos = async (req: AuthRequest, res: Response) => {
 export const getInquilinoById = async (req: AuthRequest, res: Response) => {
   try {
     const user = req.user;
-    if (!user) return res.status(401).json({ error: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     const { id } = req.params;
     
@@ -99,7 +115,11 @@ export const getInquilinoById = async (req: AuthRequest, res: Response) => {
       };
     } else if (user.rol !== "admin") {
       // Inquilino no puede acceder
-      return res.status(403).json({ error: "No autorizado" });
+      return sendError(req, res, {
+        status: 403,
+        code: ERROR_CODES.AUTH_FORBIDDEN,
+        message: "No autorizado",
+      });
     }
 
     const inquilino = await prisma.inquilinos.findFirst({
@@ -118,12 +138,20 @@ export const getInquilinoById = async (req: AuthRequest, res: Response) => {
       },
     });
     if (!inquilino) {
-      return res.status(404).json({ error: "Inquilino no encontrado" });
+      return sendError(req, res, {
+        status: 404,
+        code: ERROR_CODES.RESOURCE_NOT_FOUND,
+        message: "Inquilino no encontrado",
+      });
     }
     res.json(inquilino);
   } catch (error) {
     console.error("[getInquilinoById] error:", error);
-    res.status(500).json({ error: "Error al obtener inquilino" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener inquilino",
+    });
   }
 };
 
@@ -133,11 +161,20 @@ export const createInquilino = async (req: AuthRequest, res: Response) => {
     const { nombre, apellido, dni, telefono, correo, direccion, activo } = req.body;
 
     const user = req.user;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     // Validaciones básicas
     if (!nombre || !dni) {
-      return res.status(400).json({ error: "nombre y dni son requeridos" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "nombre y dni son requeridos",
+      });
     }
 
     // Propietario: crea inquilinos asociados a sí mismo (ownership)
@@ -149,7 +186,11 @@ export const createInquilino = async (req: AuthRequest, res: Response) => {
         : null;
 
     if (user.rol === "admin" && (propietario_id === null || propietario_id === undefined)) {
-      return res.status(400).json({ error: "propietario_id es requerido para admin" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "propietario_id es requerido para admin",
+      });
     }
 
     const nuevo = await prisma.inquilinos.create({
@@ -173,15 +214,28 @@ export const createInquilino = async (req: AuthRequest, res: Response) => {
       if (error.code === "P2002") {
         // Violación de constraint único
         const field = (error.meta?.target as any)?.[0] || "desconocido";
-        return res.status(409).json({ error: `Ya existe un inquilino con este ${field}` });
+        return sendError(req, res, {
+          status: 409,
+          code: ERROR_CODES.CONFLICT_DUPLICATE,
+          message: `Ya existe un inquilino con este ${field}`,
+        });
       }
       if (error.code === "P2003") {
         // Foreign key constraint
-        return res.status(400).json({ error: "El propietario especificado no existe" });
+        return sendError(req, res, {
+          status: 400,
+          code: ERROR_CODES.VALIDATION_FAILED,
+          message: "El propietario especificado no existe",
+        });
       }
     }
     
-    res.status(500).json({ error: "Error al crear inquilino", details: error.message });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al crear inquilino",
+      details: error.message,
+    });
   }
 };
 
@@ -192,7 +246,12 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
     const { nombre, apellido, dni, telefono, correo, direccion, activo, propietario_id } = req.body;
 
     const user = req.user;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     if (user.rol === "propietario") {
       // Propietario solo puede actualizar si es dueño o está en sus contratos
@@ -212,7 +271,12 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
         },
         select: { id: true },
       });
-      if (!exists) return res.status(403).json({ message: "Sin permisos" });
+      if (!exists) {
+        return sendError(req, res, {
+          status: 403,
+          code: ERROR_CODES.AUTH_FORBIDDEN,
+        });
+      }
     }
 
     // Solo admin puede cambiar el propietario
@@ -235,8 +299,10 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
             where: { inquilino_id: BigInt(id), estado_id: estadoActivo.id },
           });
           if (contratosActivos > 0) {
-            return res.status(409).json({
-              error: `No se puede cambiar el propietario: el inquilino tiene ${contratosActivos} contrato${contratosActivos > 1 ? "s" : ""} activo${contratosActivos > 1 ? "s" : ""}.`,
+            return sendError(req, res, {
+              status: 409,
+              code: ERROR_CODES.DEPENDENCY_CONFLICT,
+              message: `No se puede cambiar el propietario: el inquilino tiene ${contratosActivos} contrato${contratosActivos > 1 ? "s" : ""} activo${contratosActivos > 1 ? "s" : ""}.`,
             });
           }
         }
@@ -266,7 +332,11 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
     res.json(actualizado);
   } catch (error) {
     console.error("[updateInquilino] error:", error);
-    res.status(500).json({ error: "Error al actualizar inquilino" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al actualizar inquilino",
+    });
   }
 };
 
@@ -276,7 +346,12 @@ export const deleteInquilino = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
 
     const user = req.user;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     if (user.rol === "propietario") {
       // Propietario solo puede eliminar si es dueño o está en sus contratos
@@ -296,7 +371,12 @@ export const deleteInquilino = async (req: AuthRequest, res: Response) => {
         },
         select: { id: true },
       });
-      if (!exists) return res.status(403).json({ message: "Sin permisos" });
+      if (!exists) {
+        return sendError(req, res, {
+          status: 403,
+          code: ERROR_CODES.AUTH_FORBIDDEN,
+        });
+      }
     }
 
     await prisma.inquilinos.delete({
@@ -306,9 +386,17 @@ export const deleteInquilino = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error("[deleteInquilino] error:", error);
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
-      return res.status(409).json({ error: "No se puede eliminar el inquilino porque tiene contratos asociados." });
+      return sendError(req, res, {
+        status: 409,
+        code: ERROR_CODES.DEPENDENCY_CONFLICT,
+        message: "No se puede eliminar el inquilino porque tiene contratos asociados.",
+      });
     }
-    res.status(500).json({ error: "Error al eliminar inquilino" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al eliminar inquilino",
+    });
   }
 };
 
@@ -329,6 +417,10 @@ export const getDisponiblesConUsuarioId = async (req: any, res: Response) => {
     res.json(inquilinos);
   } catch (error) {
     console.error("[getDisponiblesConUsuarioId] error:", error);
-    res.status(500).json({ error: "Error al obtener inquilinos" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener inquilinos",
+    });
   }
 };
