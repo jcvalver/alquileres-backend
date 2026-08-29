@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import dotenv from "dotenv";
+import { ERROR_CODES } from "../errors/error-codes";
+import { sendError } from "../errors/error-response";
 dotenv.config();
 
 export type UserRole = "admin" | "propietario" | "inquilino";
@@ -19,24 +21,47 @@ export interface AuthRequest extends Request {
 
 export function authMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
   const header = req.headers.authorization;
-  if (!header) return res.status(401).json({ message: "No token" });
+  if (!header) {
+    return sendError(req, res, {
+      status: 401,
+      code: ERROR_CODES.AUTH_NO_TOKEN,
+    });
+  }
   const token = header.split(" ")[1];
   try {
     const secret = process.env.JWT_SECRET as string;
     const payload = jwt.verify(token, secret) as JwtUser;
-    if (!payload?.userId || !payload?.rol) return res.status(401).json({ message: "Token inválido" });
+    if (!payload?.userId || !payload?.rol) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_INVALID_TOKEN,
+      });
+    }
     req.user = payload;
     next();
   } catch (err) {
-    return res.status(401).json({ message: "Token inválido" });
+    return sendError(req, res, {
+      status: 401,
+      code: ERROR_CODES.AUTH_INVALID_TOKEN,
+    });
   }
 }
 
 export function requireRoles(...roles: UserRole[]) {
   return (req: AuthRequest, res: Response, next: NextFunction) => {
     const rol = req.user?.rol;
-    if (!rol) return res.status(401).json({ message: "No token" });
-    if (!roles.includes(rol)) return res.status(403).json({ message: "Sin permisos" });
+    if (!rol) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
+    if (!roles.includes(rol)) {
+      return sendError(req, res, {
+        status: 403,
+        code: ERROR_CODES.AUTH_FORBIDDEN,
+      });
+    }
     next();
   };
 }

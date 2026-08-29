@@ -1,4 +1,6 @@
 import { Request, Response } from "express";
+import { ERROR_CODES } from "../errors/error-codes";
+import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 import { AuthRequest, UserRole } from "../middlewares/auth";
 
@@ -41,7 +43,12 @@ function sortContratosByEstadoYFecha(contratos: any[]) {
 export const getContratos = async (req: Request, res: Response) => {
   try {
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     const contratos = await prisma.contratos.findMany({
       where: contratosScopeWhere(user.rol, user.userId, user.propietarioId),
@@ -55,7 +62,11 @@ export const getContratos = async (req: Request, res: Response) => {
     res.json(ordenados);
   } catch (error) {
     console.error("[getContratos] error:", error);
-    res.status(500).json({ error: "Error al obtener contratos" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener contratos",
+    });
   }
 };
 
@@ -64,7 +75,12 @@ export const getContratoById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     // findUnique no permite filtrar por relaciones, así que verificamos scope con findFirst
     const contrato = await prisma.contratos.findFirst({
@@ -76,12 +92,20 @@ export const getContratoById = async (req: Request, res: Response) => {
     });
 
     if (!contrato) {
-      return res.status(404).json({ error: "Contrato no encontrado" });
+      return sendError(req, res, {
+        status: 404,
+        code: ERROR_CODES.RESOURCE_NOT_FOUND,
+        message: "Contrato no encontrado",
+      });
     }
     res.json(contrato);
   } catch (error) {
     console.error("[getContratoById] error:", error);
-    res.status(500).json({ error: "Error al obtener contrato" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener contrato",
+    });
   }
 };
 
@@ -89,7 +113,12 @@ export const getContratoById = async (req: Request, res: Response) => {
 export const createContrato = async (req: Request, res: Response) => {
   try {
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     const { departamento_id, inquilino_id, fecha_inicio, fecha_fin, monto_mensual, dia_vencimiento } = req.body;
 
@@ -109,7 +138,12 @@ export const createContrato = async (req: Request, res: Response) => {
           where: { id: BigInt(departamento_id), propietario_id: propId },
           select: { id: true },
         });
-        if (!dep) return res.status(403).json({ message: "Sin permisos" });
+        if (!dep) {
+          return sendError(req, res, {
+            status: 403,
+            code: ERROR_CODES.AUTH_FORBIDDEN,
+          });
+        }
       } else {
         // Fallback: buscar propietario si el token no lo tiene
         const prop = await prisma.propietarios.findFirst({
@@ -121,7 +155,12 @@ export const createContrato = async (req: Request, res: Response) => {
             where: { id: BigInt(departamento_id), propietario_id: prop.id },
             select: { id: true },
           });
-          if (!dep) return res.status(403).json({ message: "Sin permisos" });
+          if (!dep) {
+            return sendError(req, res, {
+              status: 403,
+              code: ERROR_CODES.AUTH_FORBIDDEN,
+            });
+          }
         }
       }
     }
@@ -152,7 +191,11 @@ export const createContrato = async (req: Request, res: Response) => {
     res.status(201).json(nuevo);
   } catch (error) {
     console.error("[createContrato] error:", error);
-    res.status(500).json({ error: "Error al crear contrato" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al crear contrato",
+    });
   }
 };
 
@@ -163,7 +206,12 @@ export const updateContrato = async (req: Request, res: Response) => {
     const { fecha_inicio, fecha_fin, monto_mensual, dia_vencimiento, estado } = req.body;
 
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     // Propietario: solo puede actualizar contratos de sus departamentos
     if (user.rol === "propietario") {
@@ -174,7 +222,12 @@ export const updateContrato = async (req: Request, res: Response) => {
         },
         select: { id: true },
       });
-      if (!exists) return res.status(403).json({ message: "Sin permisos" });
+      if (!exists) {
+        return sendError(req, res, {
+          status: 403,
+          code: ERROR_CODES.AUTH_FORBIDDEN,
+        });
+      }
     }
 
     const updateData: any = {
@@ -204,7 +257,11 @@ export const updateContrato = async (req: Request, res: Response) => {
     res.json(actualizado);
   } catch (error) {
     console.error("[updateContrato] error:", error);
-    res.status(500).json({ error: "Error al actualizar contrato" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al actualizar contrato",
+    });
   }
 };
 
@@ -214,7 +271,12 @@ export const deleteContrato = async (req: Request, res: Response) => {
     const { id } = req.params;
 
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     if (user.rol === "propietario") {
       const exists = await prisma.contratos.findFirst({
@@ -224,7 +286,12 @@ export const deleteContrato = async (req: Request, res: Response) => {
         },
         select: { id: true },
       });
-      if (!exists) return res.status(403).json({ message: "Sin permisos" });
+      if (!exists) {
+        return sendError(req, res, {
+          status: 403,
+          code: ERROR_CODES.AUTH_FORBIDDEN,
+        });
+      }
     }
 
     await prisma.contratos.delete({
@@ -233,7 +300,11 @@ export const deleteContrato = async (req: Request, res: Response) => {
     res.json({ message: "Contrato eliminado correctamente" });
   } catch (error) {
     console.error("[deleteContrato] error:", error);
-    res.status(500).json({ error: "Error al eliminar contrato" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al eliminar contrato",
+    });
   }
 };
 
@@ -243,7 +314,12 @@ export const getContratosVigentes = async (req: Request, res: Response) => {
     const hoy = new Date();
 
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
@@ -270,7 +346,11 @@ export const getContratosVigentes = async (req: Request, res: Response) => {
     res.json(ordenados);
   } catch (error) {
     console.error("[getContratosVigentes] error:", error);
-    res.status(500).json({ error: "Error al obtener contratos vigentes" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener contratos vigentes",
+    });
   }
 };
 
@@ -280,7 +360,12 @@ export const getContratosVencidos = async (req: Request, res: Response) => {
     const hoy = new Date();
 
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
@@ -306,7 +391,11 @@ export const getContratosVencidos = async (req: Request, res: Response) => {
     res.json(ordenados);
   } catch (error) {
     console.error("[getContratosVencidos] error:", error);
-    res.status(500).json({ error: "Error al obtener contratos vencidos" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener contratos vencidos",
+    });
   }
 };
 
@@ -318,7 +407,12 @@ export const getContratosPorVencer = async (req: Request, res: Response) => {
     limite.setDate(hoy.getDate() + 30);
 
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
@@ -345,7 +439,11 @@ export const getContratosPorVencer = async (req: Request, res: Response) => {
     res.json(ordenados);
   } catch (error) {
     console.error("[getContratosPorVencer] error:", error);
-    res.status(500).json({ error: "Error al obtener contratos próximos a vencer" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al obtener contratos próximos a vencer",
+    });
   }
 };
 
@@ -355,7 +453,12 @@ export const getResumenContratos = async (req: Request, res: Response) => {
     const hoy = new Date();
 
     const { user } = req as AuthRequest;
-    if (!user) return res.status(401).json({ message: "No token" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 401,
+        code: ERROR_CODES.AUTH_NO_TOKEN,
+      });
+    }
 
     const scope = contratosScopeWhere(user.rol, user.userId);
 
@@ -391,7 +494,11 @@ export const getResumenContratos = async (req: Request, res: Response) => {
     res.json({ total, activos, vencidos });
   } catch (error) {
     console.error("[getResumenContratos] error:", error);
-    res.status(500).json({ error: "Error al generar resumen de contratos" });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al generar resumen de contratos",
+    });
   }
 };
 

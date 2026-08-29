@@ -2,6 +2,8 @@ import { Request, Response } from "express";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { prisma } from "../prisma";
+import { ERROR_CODES } from "../errors/error-codes";
+import { sendError } from "../errors/error-response";
 import { JwtUser } from "../middlewares/auth";
 
 // ✅ Función auxiliar: Validar contraseña fuerte
@@ -26,43 +28,75 @@ export async function register(req: Request, res: Response) {
 
     // Validaciones básicas
     if (!nombre || String(nombre).trim().length === 0) {
-      return res.status(400).json({ error: "El nombre es requerido" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "El nombre es requerido",
+      });
     }
     
     const nombreTrimmed = String(nombre).trim();
     if (nombreTrimmed.length > 50) {
-      return res.status(400).json({ error: "El nombre no puede exceder 50 caracteres" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "El nombre no puede exceder 50 caracteres",
+      });
     }
 
     if (!email || String(email).trim().length === 0) {
-      return res.status(400).json({ error: "El email es requerido" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "El email es requerido",
+      });
     }
 
     // Validar formato de email
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({ error: "El email debe tener un formato válido" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "El email debe tener un formato válido",
+      });
     }
 
     if (!password) {
-      return res.status(400).json({ error: "La contraseña es requerida" });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: "La contraseña es requerida",
+      });
     }
 
     // Validar contraseña fuerte
     const passwordValidation = validateStrongPassword(password);
     if (!passwordValidation.valid) {
-      return res.status(400).json({ error: passwordValidation.error });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: passwordValidation.error || "Contraseña inválida",
+      });
     }
 
     // Validar nombre único
     const existingByName = await prisma.usuarios.findFirst({ where: { nombre: nombreTrimmed } });
     if (existingByName) {
-      return res.status(409).json({ error: "Este nombre de usuario ya está registrado" });
+      return sendError(req, res, {
+        status: 409,
+        code: ERROR_CODES.CONFLICT_DUPLICATE,
+        message: "Este nombre de usuario ya está registrado",
+      });
     }
 
     // Validar email único
     const existing = await prisma.usuarios.findUnique({ where: { email: email.trim() }});
     if (existing) {
-      return res.status(409).json({ error: "El email ya está registrado" });
+      return sendError(req, res, {
+        status: 409,
+        code: ERROR_CODES.CONFLICT_DUPLICATE,
+        message: "El email ya está registrado",
+      });
     }
 
     // If Authorization is present and valid, allow admin to set rol.
@@ -97,7 +131,11 @@ export async function register(req: Request, res: Response) {
       where: { nombre: effectiveRol.toLowerCase() },
     });
     if (!roleRecord) {
-      return res.status(400).json({ error: `Rol inválido: ${effectiveRol}` });
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: `Rol inválido: ${effectiveRol}`,
+      });
     }
 
     const password_hash = await bcrypt.hash(password.trim(), 10);
@@ -158,14 +196,31 @@ export async function register(req: Request, res: Response) {
         // Duplicado único: nombre o email
         const target = error.meta?.target as string[] | undefined;
         if (target && target.includes("nombre")) {
-          return res.status(409).json({ error: "Este nombre de usuario ya está registrado" });
+          return sendError(req, res, {
+            status: 409,
+            code: ERROR_CODES.CONFLICT_DUPLICATE,
+            message: "Este nombre de usuario ya está registrado",
+          });
         } else if (target && target.includes("email")) {
-          return res.status(409).json({ error: "El email ya está registrado" });
+          return sendError(req, res, {
+            status: 409,
+            code: ERROR_CODES.CONFLICT_DUPLICATE,
+            message: "El email ya está registrado",
+          });
         }
-        return res.status(409).json({ error: "Este registro ya existe" });
+        return sendError(req, res, {
+          status: 409,
+          code: ERROR_CODES.CONFLICT_DUPLICATE,
+          message: "Este registro ya existe",
+        });
     }
     
-    res.status(500).json({ error: "Error al crear usuario", details: error.message });
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al crear usuario",
+      details: error?.message,
+    });
   }
 }
 
@@ -180,10 +235,20 @@ export async function login(req: Request, res: Response) {
         propietarios_propietarios_usuario_idTousuarios: true,
       },
     });
-    if (!user) return res.status(400).json({ message: "Credenciales inválidas" });
+    if (!user) {
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.AUTH_INVALID_CREDENTIALS,
+      });
+    }
 
     const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) return res.status(400).json({ message: "Credenciales inválidas" });
+    if (!valid) {
+      return sendError(req, res, {
+        status: 400,
+        code: ERROR_CODES.AUTH_INVALID_CREDENTIALS,
+      });
+    }
 
     // Get role name (normalize to lowercase for JWT, stored as UPPERCASE in DB)
     const rolNombre = (user.roles?.nombre || "PROPIETARIO").toLowerCase();
@@ -224,7 +289,12 @@ export async function login(req: Request, res: Response) {
         propietarioId,
       },
     });
-  } catch (err) {
-    res.status(500).json({ error: err });
+  } catch (err: any) {
+    return sendError(req, res, {
+      status: 500,
+      code: ERROR_CODES.INTERNAL_ERROR,
+      message: "Error al iniciar sesión",
+      details: err?.message,
+    });
   }
 }

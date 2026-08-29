@@ -13,7 +13,9 @@ import reportesRoutes from "./routes/reportes";
 import estadosPagoRoutes from "./routes/estadosPago";
 import tiposPagoRoutes from "./routes/tiposPago";
 import { storageConfig } from "./config/storage";
-import multer from "multer";
+import { ERROR_CODES } from "./errors/error-codes";
+import { globalErrorHandler } from "./errors/error-middleware";
+import { sendError } from "./errors/error-response";
 
 // 👇 Esto convierte BigInt automáticamente en string para JSON.stringify
 declare global {
@@ -66,9 +68,13 @@ app.use((req, res, next) => {
   // Keep health endpoint responding for Railway / uptime checks
   if (req.path === "/api/health") return next();
 
-  return res.status(503).json({
-    error: "maintenance",
+  return sendError(req, res, {
+    status: 503,
+    code: ERROR_CODES.SERVICE_UNAVAILABLE,
     message: "Servicio en mantenimiento. Intenta más tarde.",
+    extra: {
+      maintenance: true,
+    },
   });
 });
 
@@ -95,26 +101,7 @@ app.use("/api/tipospago", tiposPagoRoutes);
 
 app.get("/", (req, res) => res.send("API Alquileres - funcionando"));
 
-// Error handler (incluye errores de multer)
-app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  if (err instanceof multer.MulterError) {
-    // https://github.com/expressjs/multer#error-handling
-    switch (err.code) {
-      case "LIMIT_FILE_SIZE":
-        return res.status(413).json({ error: "Archivo demasiado grande", code: err.code });
-      case "LIMIT_UNEXPECTED_FILE":
-        return res.status(400).json({ error: "Archivo/campo no permitido (verifica nombre del campo y que sea imagen)", code: err.code, field: err.field });
-      default:
-        return res.status(400).json({ error: "Error subiendo archivo", code: err.code });
-    }
-  }
-
-  // Errores genéricos
-  if (err && typeof err === "object" && "message" in err) {
-    return res.status(500).json({ error: "Error interno", detalle: String((err as any).message) });
-  }
-
-  return res.status(500).json({ error: "Error interno" });
-});
+// Error handler global
+app.use(globalErrorHandler);
 
 export default app;
