@@ -2,27 +2,9 @@ import { Request, Response } from "express";
 import { ERROR_CODES } from "../errors/error-codes";
 import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
-import { AuthRequest, UserRole } from "../middlewares/auth";
-
-function contratosScopeWhere(rol: UserRole, userId: string, propietarioId?: string | null) {
-  const userIdBig = BigInt(userId);
-  if (rol === "admin") return {};
-  if (rol === "propietario") {
-    // Usar propietarioId si está disponible, sino userId
-    const propIdBig = propietarioId ? BigInt(propietarioId) : userIdBig;
-    return {
-      inquilinos: {
-        propietario_id: propIdBig,
-      },
-    };
-  }
-  // inquilino: ve su historial por su cuenta (inquilinos.usuario_id)
-  return {
-    inquilinos: {
-      usuario_id: userIdBig,
-    },
-  };
-}
+import { requireAuthUser } from "../auth/require-auth-user";
+import { sendAuthForbidden } from "../auth/auth-error-response";
+import { contratosScopeWhere } from "../policies/contratos.policy";
 
 // Ordena contratos: primero los activos (más recientes primero), luego los demás (más recientes primero)
 // Expects contratos to include estados_contrato relation
@@ -42,13 +24,8 @@ function sortContratosByEstadoYFecha(contratos: any[]) {
 // ✅ Obtener todos los contratos (incluye inquilino y departamento)
 export const getContratos = async (req: Request, res: Response) => {
   try {
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     const contratos = await prisma.contratos.findMany({
       where: contratosScopeWhere(user.rol, user.userId, user.propietarioId),
@@ -74,13 +51,8 @@ export const getContratos = async (req: Request, res: Response) => {
 export const getContratoById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     // findUnique no permite filtrar por relaciones, así que verificamos scope con findFirst
     const contrato = await prisma.contratos.findFirst({
@@ -112,13 +84,8 @@ export const getContratoById = async (req: Request, res: Response) => {
 // ✅ Crear contrato
 export const createContrato = async (req: Request, res: Response) => {
   try {
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     const { departamento_id, inquilino_id, fecha_inicio, fecha_fin, monto_mensual, dia_vencimiento } = req.body;
 
@@ -139,10 +106,7 @@ export const createContrato = async (req: Request, res: Response) => {
           select: { id: true },
         });
         if (!dep) {
-          return sendError(req, res, {
-            status: 403,
-            code: ERROR_CODES.AUTH_FORBIDDEN,
-          });
+          return sendAuthForbidden(req, res);
         }
       } else {
         // Fallback: buscar propietario si el token no lo tiene
@@ -156,10 +120,7 @@ export const createContrato = async (req: Request, res: Response) => {
             select: { id: true },
           });
           if (!dep) {
-            return sendError(req, res, {
-              status: 403,
-              code: ERROR_CODES.AUTH_FORBIDDEN,
-            });
+            return sendAuthForbidden(req, res);
           }
         }
       }
@@ -205,13 +166,8 @@ export const updateContrato = async (req: Request, res: Response) => {
     const { id } = req.params;
     const { fecha_inicio, fecha_fin, monto_mensual, dia_vencimiento, estado } = req.body;
 
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     // Propietario: solo puede actualizar contratos de sus departamentos
     if (user.rol === "propietario") {
@@ -223,10 +179,7 @@ export const updateContrato = async (req: Request, res: Response) => {
         select: { id: true },
       });
       if (!exists) {
-        return sendError(req, res, {
-          status: 403,
-          code: ERROR_CODES.AUTH_FORBIDDEN,
-        });
+        return sendAuthForbidden(req, res);
       }
     }
 
@@ -270,13 +223,8 @@ export const deleteContrato = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     if (user.rol === "propietario") {
       const exists = await prisma.contratos.findFirst({
@@ -287,10 +235,7 @@ export const deleteContrato = async (req: Request, res: Response) => {
         select: { id: true },
       });
       if (!exists) {
-        return sendError(req, res, {
-          status: 403,
-          code: ERROR_CODES.AUTH_FORBIDDEN,
-        });
+        return sendAuthForbidden(req, res);
       }
     }
 
@@ -313,13 +258,8 @@ export const getContratosVigentes = async (req: Request, res: Response) => {
   try {
     const hoy = new Date();
 
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
@@ -359,13 +299,8 @@ export const getContratosVencidos = async (req: Request, res: Response) => {
   try {
     const hoy = new Date();
 
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
@@ -406,13 +341,8 @@ export const getContratosPorVencer = async (req: Request, res: Response) => {
     const limite = new Date();
     limite.setDate(hoy.getDate() + 30);
 
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
@@ -452,13 +382,8 @@ export const getResumenContratos = async (req: Request, res: Response) => {
   try {
     const hoy = new Date();
 
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     const scope = contratosScopeWhere(user.rol, user.userId);
 

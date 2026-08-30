@@ -8,22 +8,18 @@ import { fileTypeFromFile } from "file-type";
 import { storageConfig } from "../config/storage";
 import { deleteFromSupabaseByPublicUrl, uploadImageToSupabase } from "../services/supabaseStorage.service";
 import { AuthRequest } from "../middlewares/auth";
+import { requireAuthUser } from "../auth/require-auth-user";
+import { contratosScopeFromUser, pagosScopeWhere } from "../policies/pagos.policy";
 
 type MulterRequest = Request & { file?: Express.Multer.File; files?: { [fieldname: string]: Express.Multer.File[] } };
 
 // ✅ Obtener todos los pagos
 export const getPagos = async (req: Request, res: Response) => {
   try {
-    const user = (req as AuthRequest).user;
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
-    const where: any = {};
-    // Role scoping
-    if (user?.rol === "propietario") {
-      where.contratos = { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } };
-    } else if (user?.rol === "inquilino") {
-      // inquilino: scope por su cuenta asociada en inquilinos.usuario_id
-      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
-    }
+    const where: any = pagosScopeWhere(user);
 
     const pagos = await prisma.pagos.findMany({
       where,
@@ -53,14 +49,11 @@ export const getPagos = async (req: Request, res: Response) => {
 export const getPagoById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const user = (req as AuthRequest).user;
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     const where: any = { id: BigInt(id) };
-    if (user?.rol === "propietario") {
-      where.contratos = { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } };
-    } else if (user?.rol === "inquilino") {
-      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
-    }
+    Object.assign(where, pagosScopeWhere(user));
 
     const pago = await prisma.pagos.findUnique({
       // findUnique can't include relational filters, so we use findFirst with relational scope below
@@ -72,7 +65,7 @@ export const getPagoById = async (req: Request, res: Response) => {
     });
 
     // If not admin, enforce scope with a second query using findFirst (supports relational filters)
-    if (pago && user?.rol !== "admin") {
+    if (pago && user.rol !== "admin") {
       const scoped = await prisma.pagos.findFirst({
         where,
         select: { id: true },
@@ -335,14 +328,11 @@ export const deletePago = async (req: Request, res: Response) => {
 export const getPagosByContrato = async (req: Request, res: Response) => {
   try {
     const { contratoId } = req.params;
-    const user = (req as AuthRequest).user;
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     const where: any = { contrato_id: BigInt(contratoId) };
-    if (user?.rol === "propietario") {
-      where.contratos = { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } };
-    } else if (user?.rol === "inquilino") {
-      where.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
-    }
+    Object.assign(where, pagosScopeWhere(user));
 
     const pagos = await prisma.pagos.findMany({
       where,
@@ -364,14 +354,10 @@ export const getPagosByContrato = async (req: Request, res: Response) => {
 export const getDeudas = async (_req: Request, res: Response) => {
   try {
     const req = _req as AuthRequest;
-    const user = req.user;
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
-    const scope: any = {};
-    if (user?.rol === "propietario") {
-      scope.contratos = { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } };
-    } else if (user?.rol === "inquilino") {
-      scope.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
-    }
+    const scope: any = pagosScopeWhere(user);
 
     const deudas = await prisma.pagos.findMany({
       where: {
@@ -405,14 +391,10 @@ export const getDeudas = async (_req: Request, res: Response) => {
 export const getResumenMensual = async (req: Request, res: Response) => {
   try {
     const { year, month } = req.query;
-    const user = (req as AuthRequest).user;
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
-    const scope: any = {};
-    if (user?.rol === "propietario") {
-      scope.contratos = { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } };
-    } else if (user?.rol === "inquilino") {
-      scope.contratos = { inquilinos: { usuario_id: BigInt(user.userId) } };
-    }
+    const scope: any = pagosScopeWhere(user);
 
     const pagos = await prisma.pagos.findMany({
       where: {
@@ -447,14 +429,10 @@ export const getResumenMensual = async (req: Request, res: Response) => {
 // ✅ Pagos agrupados por contrato
 export const getPagosAgrupadosPorContrato = async (req: Request, res: Response) => {
   try {
-    const user = (req as AuthRequest).user;
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
-    const where: any = {};
-    if (user?.rol === "propietario") {
-      where.departamentos = { propietario_id: BigInt(user.propietarioId || user.userId) };
-    } else if (user?.rol === "inquilino") {
-      where.inquilinos = { usuario_id: BigInt(user.userId) };
-    }
+    const where: any = contratosScopeFromUser(user);
 
     const contratos = await prisma.contratos.findMany({
       where,

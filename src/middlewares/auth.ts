@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import dotenv from "dotenv";
 import { ERROR_CODES } from "../errors/error-codes";
 import { sendError } from "../errors/error-response";
+import { sendAuthForbidden, sendAuthInvalidToken, sendAuthNoToken } from "../auth/auth-error-response";
 dotenv.config();
 
 export type UserRole = "admin" | "propietario" | "inquilino";
@@ -19,31 +20,37 @@ export interface AuthRequest extends Request {
   user?: JwtUser;
 }
 
+function getBearerToken(header?: string) {
+  if (!header) return null;
+  const [scheme, token] = header.split(" ");
+  if (scheme !== "Bearer" || !token) return null;
+  return token;
+}
+
 export function authMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
-  const header = req.headers.authorization;
-  if (!header) {
-    return sendError(req, res, {
-      status: 401,
-      code: ERROR_CODES.AUTH_NO_TOKEN,
-    });
+  const token = getBearerToken(req.headers.authorization);
+  if (!token) {
+    return sendAuthNoToken(req, res);
   }
-  const token = header.split(" ")[1];
+
   try {
-    const secret = process.env.JWT_SECRET as string;
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      return sendError(req, res, {
+        status: 500,
+        code: ERROR_CODES.INTERNAL_ERROR,
+        message: "JWT secret no configurado",
+      });
+    }
+
     const payload = jwt.verify(token, secret) as JwtUser;
     if (!payload?.userId || !payload?.rol) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_INVALID_TOKEN,
-      });
+      return sendAuthInvalidToken(req, res);
     }
     req.user = payload;
     next();
   } catch (err) {
-    return sendError(req, res, {
-      status: 401,
-      code: ERROR_CODES.AUTH_INVALID_TOKEN,
-    });
+    return sendAuthInvalidToken(req, res);
   }
 }
 
@@ -51,16 +58,10 @@ export function requireRoles(...roles: UserRole[]) {
   return (req: AuthRequest, res: Response, next: NextFunction) => {
     const rol = req.user?.rol;
     if (!rol) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
+      return sendAuthNoToken(req, res);
     }
     if (!roles.includes(rol)) {
-      return sendError(req, res, {
-        status: 403,
-        code: ERROR_CODES.AUTH_FORBIDDEN,
-      });
+      return sendAuthForbidden(req, res, roles);
     }
     next();
   };

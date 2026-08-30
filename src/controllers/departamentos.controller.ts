@@ -4,22 +4,17 @@ import { ERROR_CODES } from "../errors/error-codes";
 import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 import { AuthRequest } from "../middlewares/auth";
+import { requireAuthUser } from "../auth/require-auth-user";
+import { sendAuthForbidden } from "../auth/auth-error-response";
+import { findPropietarioIdByUsuario } from "../policies/ownership.policy";
 
 // Obtener el departamento actual del inquilino (vía contrato activo)
 export const getMiDepartamentoActual = async (req: Request, res: Response) => {
   try {
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
     if (user.rol !== "inquilino") {
-      return sendError(req, res, {
-        status: 403,
-        code: ERROR_CODES.AUTH_FORBIDDEN,
-      });
+      return sendAuthForbidden(req, res);
     }
 
     // Get estado_id for "activo" contratos
@@ -65,25 +60,15 @@ export const getMiDepartamentoActual = async (req: Request, res: Response) => {
 // Crear departamento
 export const createDepartamento = async (req: Request, res: Response) => {
   try {
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     const { propietario_id, nombre, direccion, descripcion, precio_mensual, estado } = req.body;
 
     // Resolve propietario_id: if provided use it, else use current user
     let ownerId: bigint | null = propietario_id ? BigInt(propietario_id) : null;
     if (!ownerId && user.rol === "propietario") {
-      // Get propietario_id for current user
-      const prop = await prisma.propietarios.findFirst({
-        where: { usuario_id: BigInt(user.userId) },
-        select: { id: true },
-      });
-      ownerId = prop?.id || null;
+      ownerId = await findPropietarioIdByUsuario(user.userId);
     }
 
     if (!ownerId) {
@@ -135,13 +120,8 @@ export const createDepartamento = async (req: Request, res: Response) => {
 // Listar departamentos
 export const getDepartamentos = async (req: Request, res: Response) => {
   try {
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     let where: any = {};
     if (user.rol === "propietario") {
@@ -150,12 +130,9 @@ export const getDepartamentos = async (req: Request, res: Response) => {
         where.propietario_id = BigInt(user.propietarioId);
       } else {
         // Fallback: buscar propietario si el token no lo tiene
-        const prop = await prisma.propietarios.findFirst({
-          where: { usuario_id: BigInt(user.userId) },
-          select: { id: true },
-        });
-        if (prop) {
-          where.propietario_id = prop.id;
+        const propId = await findPropietarioIdByUsuario(user.userId);
+        if (propId) {
+          where.propietario_id = propId;
         }
       }
     }
@@ -201,22 +178,14 @@ export const getDepartamentoById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     let where: any = { id: BigInt(id) };
     if (user.rol === "propietario") {
-      const prop = await prisma.propietarios.findFirst({
-        where: { usuario_id: BigInt(user.userId) },
-        select: { id: true },
-      });
-      if (prop) {
-        where.propietario_id = prop.id;
+      const propId = await findPropietarioIdByUsuario(user.userId);
+      if (propId) {
+        where.propietario_id = propId;
       }
     }
 
@@ -250,29 +219,18 @@ export const updateDepartamento = async (req: Request, res: Response) => {
     const { id } = req.params;
     const { propietario_id, nombre, direccion, descripcion, precio_mensual, estado } = req.body;
 
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     if (user.rol === "propietario") {
-      const prop = await prisma.propietarios.findFirst({
-        where: { usuario_id: BigInt(user.userId) },
-        select: { id: true },
-      });
-      if (prop) {
+      const propId = await findPropietarioIdByUsuario(user.userId);
+      if (propId) {
         const exists = await prisma.departamentos.findFirst({
-          where: { id: BigInt(id), propietario_id: prop.id },
+          where: { id: BigInt(id), propietario_id: propId },
           select: { id: true },
         });
         if (!exists) {
-          return sendError(req, res, {
-            status: 403,
-            code: ERROR_CODES.AUTH_FORBIDDEN,
-          });
+          return sendAuthForbidden(req, res);
         }
       }
     }
@@ -315,29 +273,18 @@ export const deleteDepartamento = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     if (user.rol === "propietario") {
-      const prop = await prisma.propietarios.findFirst({
-        where: { usuario_id: BigInt(user.userId) },
-        select: { id: true },
-      });
-      if (prop) {
+      const propId = await findPropietarioIdByUsuario(user.userId);
+      if (propId) {
         const exists = await prisma.departamentos.findFirst({
-          where: { id: BigInt(id), propietario_id: prop.id },
+          where: { id: BigInt(id), propietario_id: propId },
           select: { id: true },
         });
         if (!exists) {
-          return sendError(req, res, {
-            status: 403,
-            code: ERROR_CODES.AUTH_FORBIDDEN,
-          });
+          return sendAuthForbidden(req, res);
         }
       }
     }

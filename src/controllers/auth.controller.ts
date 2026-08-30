@@ -4,7 +4,8 @@ import jwt from "jsonwebtoken";
 import { prisma } from "../prisma";
 import { ERROR_CODES } from "../errors/error-codes";
 import { sendError } from "../errors/error-response";
-import { JwtUser } from "../middlewares/auth";
+import { requireAuthUser } from "../auth/require-auth-user";
+import { sendAuthForbidden } from "../auth/auth-error-response";
 
 // ✅ Función auxiliar: Validar contraseña fuerte
 const validateStrongPassword = (password: string): { valid: boolean; error?: string } => {
@@ -22,7 +23,9 @@ const validateStrongPassword = (password: string): { valid: boolean; error?: str
   return { valid: true };
 };
 
-export async function register(req: Request, res: Response) {
+type RegisterMode = "public" | "admin";
+
+async function registerInternal(req: Request, res: Response, mode: RegisterMode) {
   try {
     const { nombre, email, password, rol, inquilino_id, propietario_id } = req.body;
 
@@ -99,31 +102,17 @@ export async function register(req: Request, res: Response) {
       });
     }
 
-    // If Authorization is present and valid, allow admin to set rol.
-    // Otherwise treat as public self-registration with restricted defaults.
-    let requestedRol = (rol as string | undefined)?.toLowerCase();
+    const requestedRol = (rol as string | undefined)?.toLowerCase();
     let effectiveRol: string = "propietario";
 
-    const authHeader = req.headers.authorization;
-    if (authHeader?.startsWith("Bearer ")) {
-      const token = authHeader.split(" ")[1];
-      try {
-        const secret = process.env.JWT_SECRET as string;
-        const payload = jwt.verify(token, secret) as JwtUser;
-        if (payload?.rol === "admin") {
-          // admin can create users with any role
-          if (requestedRol === "admin" || requestedRol === "propietario" || requestedRol === "inquilino") {
-            effectiveRol = requestedRol;
-          }
-        }
-      } catch {
-        // ignore invalid token, fallback to public behavior
+    if (mode === "admin") {
+      if (
+        requestedRol === "admin" ||
+        requestedRol === "propietario" ||
+        requestedRol === "inquilino"
+      ) {
+        effectiveRol = requestedRol;
       }
-    }
-
-    // Public register cannot create admin.
-    if (!authHeader && requestedRol === "admin") {
-      effectiveRol = "propietario";
     }
 
     // Get role_id from role name
@@ -149,8 +138,8 @@ export async function register(req: Request, res: Response) {
       },
     });
 
-    // Optional linkage: if admin creates an inquilino user, allow providing inquilino_id to link.
-    if (effectiveRol === "inquilino" && inquilino_id) {
+    // Optional linkage: admin can link created user with inquilino.
+    if (mode === "admin" && effectiveRol === "inquilino" && inquilino_id) {
       try {
         await prisma.inquilinos.update({
           where: { id: BigInt(inquilino_id) },
@@ -166,8 +155,8 @@ export async function register(req: Request, res: Response) {
       }
     }
 
-    // Optional linkage: if admin creates a propietario user, allow providing propietario_id to link.
-    if (effectiveRol === "propietario" && propietario_id) {
+    // Optional linkage: admin can link created user with propietario.
+    if (mode === "admin" && effectiveRol === "propietario" && propietario_id) {
       try {
         await prisma.propietarios.update({
           where: { id: BigInt(propietario_id) },
@@ -222,6 +211,21 @@ export async function register(req: Request, res: Response) {
       details: error?.message,
     });
   }
+}
+
+export async function register(req: Request, res: Response) {
+  return registerInternal(req, res, "public");
+}
+
+export async function registerByAdmin(req: Request, res: Response) {
+  const user = requireAuthUser(req, res);
+  if (!user) return;
+
+  if (user.rol !== "admin") {
+    return sendAuthForbidden(req, res, ["admin"]);
+  }
+
+  return registerInternal(req, res, "admin");
 }
 
 export async function login(req: Request, res: Response) {

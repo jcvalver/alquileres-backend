@@ -3,24 +3,18 @@ import { ERROR_CODES } from "../errors/error-codes";
 import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 import { AuthRequest } from "../middlewares/auth";
+import { requireAuthUser } from "../auth/require-auth-user";
+import { sendAuthForbidden } from "../auth/auth-error-response";
 
 // ✅ Obtener todos los propietarios
 export const getPropietarios = async (req: AuthRequest, res: Response) => {
   try {
-    const user = req.user;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     // Solo ADMIN puede listar propietarios
     if (user.rol !== "admin") {
-      return sendError(req, res, {
-        status: 403,
-        code: ERROR_CODES.AUTH_FORBIDDEN,
-      });
+      return sendAuthForbidden(req, res, ["admin"]);
     }
 
     const propietarios = await prisma.propietarios.findMany({
@@ -50,20 +44,12 @@ export const getPropietarios = async (req: AuthRequest, res: Response) => {
 // ✅ Obtener un propietario por ID
 export const getPropietarioById = async (req: AuthRequest, res: Response) => {
   try {
-    const user = req.user;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     // Solo ADMIN puede ver propietarios individuales
     if (user.rol !== "admin") {
-      return sendError(req, res, {
-        status: 403,
-        code: ERROR_CODES.AUTH_FORBIDDEN,
-      });
+      return sendAuthForbidden(req, res, ["admin"]);
     }
 
     const { id } = req.params;
@@ -109,20 +95,12 @@ export const createPropietario = async (req: AuthRequest, res: Response) => {
   try {
     const { nombre, dni, telefono, correo, activo } = req.body;
 
-    const user = req.user;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     // Solo ADMIN puede crear propietarios
     if (user.rol !== "admin") {
-      return sendError(req, res, {
-        status: 403,
-        code: ERROR_CODES.AUTH_FORBIDDEN,
-      });
+      return sendAuthForbidden(req, res, ["admin"]);
     }
 
     // Validar campos requeridos
@@ -161,20 +139,12 @@ export const updatePropietario = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     const { nombre, dni, telefono, correo, activo } = req.body;
 
-    const user = req.user;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     // Solo ADMIN puede actualizar propietarios
     if (user.rol !== "admin") {
-      return sendError(req, res, {
-        status: 403,
-        code: ERROR_CODES.AUTH_FORBIDDEN,
-      });
+      return sendAuthForbidden(req, res, ["admin"]);
     }
 
     const actualizado = await prisma.propietarios.update({
@@ -204,20 +174,12 @@ export const deletePropietario = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
 
-    const user = req.user;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     // Solo ADMIN puede eliminar propietarios
     if (user.rol !== "admin") {
-      return sendError(req, res, {
-        status: 403,
-        code: ERROR_CODES.AUTH_FORBIDDEN,
-      });
+      return sendAuthForbidden(req, res, ["admin"]);
     }
 
     await prisma.propietarios.delete({

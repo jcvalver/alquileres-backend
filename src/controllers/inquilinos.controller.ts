@@ -4,17 +4,17 @@ import { ERROR_CODES } from "../errors/error-codes";
 import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 import { AuthRequest } from "../middlewares/auth";
+import { requireAuthUser } from "../auth/require-auth-user";
+import { sendAuthForbidden } from "../auth/auth-error-response";
+import { getPropietarioScopeId } from "../policies/ownership.policy";
 
 // ✅ Obtener todos los inquilinos
 export const getInquilinos = async (req: AuthRequest, res: Response) => {
   try {
-    const user = req.user;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
+
+    const propietarioScopeId = getPropietarioScopeId(user);
 
     let inquilinos: any[] = [];
 
@@ -44,12 +44,12 @@ export const getInquilinos = async (req: AuthRequest, res: Response) => {
             {
               contratos: {
                 some: {
-                  departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) },
+                  departamentos: { propietario_id: propietarioScopeId },
                 },
               },
             },
             // Inquilinos asignados directamente a él
-            { propietario_id: BigInt(user.propietarioId || user.userId) },
+            { propietario_id: propietarioScopeId },
           ],
         },
         distinct: ["id"],
@@ -86,13 +86,10 @@ export const getInquilinos = async (req: AuthRequest, res: Response) => {
 // ✅ Obtener un inquilino por ID
 export const getInquilinoById = async (req: AuthRequest, res: Response) => {
   try {
-    const user = req.user;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
+
+    const propietarioScopeId = getPropietarioScopeId(user);
 
     const { id } = req.params;
     
@@ -103,11 +100,11 @@ export const getInquilinoById = async (req: AuthRequest, res: Response) => {
       where = {
         id: BigInt(id),
         OR: [
-          { propietario_id: BigInt(user.propietarioId || user.userId) },
+          { propietario_id: propietarioScopeId },
           {
             contratos: {
               some: {
-                departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) },
+                departamentos: { propietario_id: propietarioScopeId },
               },
             },
           },
@@ -115,11 +112,7 @@ export const getInquilinoById = async (req: AuthRequest, res: Response) => {
       };
     } else if (user.rol !== "admin") {
       // Inquilino no puede acceder
-      return sendError(req, res, {
-        status: 403,
-        code: ERROR_CODES.AUTH_FORBIDDEN,
-        message: "No autorizado",
-      });
+      return sendAuthForbidden(req, res);
     }
 
     const inquilino = await prisma.inquilinos.findFirst({
@@ -160,13 +153,10 @@ export const createInquilino = async (req: AuthRequest, res: Response) => {
   try {
     const { nombre, apellido, dni, telefono, correo, direccion, activo } = req.body;
 
-    const user = req.user;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
+
+    const propietarioScopeId = getPropietarioScopeId(user);
 
     // Validaciones básicas
     if (!nombre || !dni) {
@@ -180,7 +170,7 @@ export const createInquilino = async (req: AuthRequest, res: Response) => {
     // Propietario: crea inquilinos asociados a sí mismo (ownership)
     // Admin: puede asignar propietario_id explícito
     const propietario_id = user.rol === "propietario"
-      ? BigInt(user.propietarioId || user.userId)
+      ? propietarioScopeId
       : req.body?.propietario_id !== undefined && req.body?.propietario_id !== null
         ? BigInt(req.body.propietario_id)
         : null;
@@ -245,13 +235,10 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     const { nombre, apellido, dni, telefono, correo, direccion, activo, propietario_id } = req.body;
 
-    const user = req.user;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
+
+    const propietarioScopeId = getPropietarioScopeId(user);
 
     if (user.rol === "propietario") {
       // Propietario solo puede actualizar si es dueño o está en sus contratos
@@ -259,11 +246,11 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
         where: {
           id: BigInt(id),
           OR: [
-            { propietario_id: BigInt(user.propietarioId || user.userId) },
+            { propietario_id: propietarioScopeId },
             {
               contratos: {
                 some: {
-                  departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) },
+                  departamentos: { propietario_id: propietarioScopeId },
                 },
               },
             },
@@ -272,10 +259,7 @@ export const updateInquilino = async (req: AuthRequest, res: Response) => {
         select: { id: true },
       });
       if (!exists) {
-        return sendError(req, res, {
-          status: 403,
-          code: ERROR_CODES.AUTH_FORBIDDEN,
-        });
+        return sendAuthForbidden(req, res);
       }
     }
 
@@ -345,13 +329,10 @@ export const deleteInquilino = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
 
-    const user = req.user;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
+
+    const propietarioScopeId = getPropietarioScopeId(user);
 
     if (user.rol === "propietario") {
       // Propietario solo puede eliminar si es dueño o está en sus contratos
@@ -359,11 +340,11 @@ export const deleteInquilino = async (req: AuthRequest, res: Response) => {
         where: {
           id: BigInt(id),
           OR: [
-            { propietario_id: BigInt(user.propietarioId || user.userId) },
+            { propietario_id: propietarioScopeId },
             {
               contratos: {
                 some: {
-                  departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) },
+                  departamentos: { propietario_id: propietarioScopeId },
                 },
               },
             },
@@ -372,10 +353,7 @@ export const deleteInquilino = async (req: AuthRequest, res: Response) => {
         select: { id: true },
       });
       if (!exists) {
-        return sendError(req, res, {
-          status: 403,
-          code: ERROR_CODES.AUTH_FORBIDDEN,
-        });
+        return sendAuthForbidden(req, res);
       }
     }
 

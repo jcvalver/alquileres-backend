@@ -3,15 +3,24 @@ import { ERROR_CODES } from "../errors/error-codes";
 import { sendError } from "../errors/error-response";
 import { prisma } from "../prisma";
 import { AuthRequest } from "../middlewares/auth";
+import { requireAuthUser } from "../auth/require-auth-user";
+import { contratosScopeFromUser, pagosScopeWhere } from "../policies/pagos.policy";
 
 // ✅ Resumen general de pagos (ingresos esperados vs cobrados)
 export const getResumenGeneral = async (req: Request, res: Response) => {
   try {
+    const user = requireAuthUser(req, res);
+    if (!user) return;
+
+    const pagosScope = pagosScopeWhere(user);
+
     const totalEsperado = await prisma.pagos.aggregate({
+      where: pagosScope,
       _sum: { monto_esperado: true },
     });
 
     const totalPagado = await prisma.pagos.aggregate({
+      where: pagosScope,
       _sum: { monto_pagado: true },
     });
 
@@ -37,13 +46,8 @@ export const getResumenGeneral = async (req: Request, res: Response) => {
 export const getPagosPorPeriodo = async (req: Request, res: Response) => {
   try {
     const { year, month } = req.query;
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     if (!year || !month) {
       return sendError(req, res, {
@@ -53,12 +57,7 @@ export const getPagosPorPeriodo = async (req: Request, res: Response) => {
       });
     }
 
-    const pagosScope =
-      user.rol === "propietario"
-        ? { contratos: { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } } }
-        : user.rol === "inquilino"
-        ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
-        : {};
+    const pagosScope = pagosScopeWhere(user);
 
     const inicio = new Date(Number(year), Number(month) - 1, 1);
     const fin = new Date(Number(year), Number(month), 1);
@@ -108,23 +107,13 @@ export const getPagosPorPeriodo = async (req: Request, res: Response) => {
 // ✅ Pagos atrasados
 export const getPagosAtrasados = async (req: Request, res: Response) => {
   try {
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     const hoy = new Date();
     const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
 
-    const pagosScope =
-      user.rol === "propietario"
-        ? { contratos: { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } } }
-        : user.rol === "inquilino"
-        ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
-        : {};
+    const pagosScope = pagosScopeWhere(user);
 
     const estadoPagado = await prisma.estados_pago.findFirst({
       where: { nombre: "pagado" },
@@ -177,13 +166,8 @@ export const getPagosAtrasados = async (req: Request, res: Response) => {
 // ✅ Dashboard — métricas operativas del período actual
 export const getDashboard = async (req: Request, res: Response) => {
   try {
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     const hoy = new Date();
     const en30dias = new Date(hoy);
@@ -192,19 +176,8 @@ export const getDashboard = async (req: Request, res: Response) => {
     const finMes = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
 
     // ── Scopes por rol ──────────────────────────────────────
-    const contratosScope =
-      user.rol === "propietario"
-        ? { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } }
-        : user.rol === "inquilino"
-        ? { inquilinos: { usuario_id: BigInt(user.userId) } }
-        : {};
-
-    const pagosScope =
-      user.rol === "propietario"
-        ? { contratos: { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } } }
-        : user.rol === "inquilino"
-        ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
-        : {};
+    const contratosScope = contratosScopeFromUser(user);
+    const pagosScope = pagosScopeWhere(user);
 
     // ── Estado "pagado" dinámico (evita hardcodear ID) ──────
     const estadoPagado = await prisma.estados_pago.findFirst({
@@ -320,22 +293,12 @@ export const getDashboard = async (req: Request, res: Response) => {
 // ✅ Evolución mensual — esperado vs pagado (últimos N meses)
 export const getEvolucion = async (req: Request, res: Response) => {
   try {
-    const { user } = req as AuthRequest;
-    if (!user) {
-      return sendError(req, res, {
-        status: 401,
-        code: ERROR_CODES.AUTH_NO_TOKEN,
-      });
-    }
+    const user = requireAuthUser(req, res);
+    if (!user) return;
 
     const meses = Math.min(Number(req.query.meses) || 6, 12);
 
-    const pagosScope =
-      user.rol === "propietario"
-        ? { contratos: { departamentos: { propietario_id: BigInt(user.propietarioId || user.userId) } } }
-        : user.rol === "inquilino"
-        ? { contratos: { inquilinos: { usuario_id: BigInt(user.userId) } } }
-        : {};
+    const pagosScope = pagosScopeWhere(user);
 
     const hoy = new Date();
     const resultado = [];
@@ -372,13 +335,18 @@ export const getEvolucion = async (req: Request, res: Response) => {
 // ✅ Contratos activos
 export const getContratosActivos = async (req: Request, res: Response) => {
   try {
+    const user = requireAuthUser(req, res);
+    if (!user) return;
+
     // Get estado_id for "activo"
     const estadoActivo = await prisma.estados_contrato.findFirst({
       where: { nombre: "activo" },
     });
 
+    const contratosScope = contratosScopeFromUser(user);
+
     const contratos = await prisma.contratos.findMany({
-      where: { estado_id: estadoActivo?.id },
+      where: { estado_id: estadoActivo?.id, ...contratosScope },
       include: {
         inquilinos: true,
         departamentos: true,
