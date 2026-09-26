@@ -100,7 +100,13 @@ export const getUserById = async (req: Request, res: Response) => {
 export const updateUser = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { nombre, email, rol, password, inquilino_id, propietario_id, activo } = req.body;
+    // Prefer validated data when provided by validateRequest middleware (non-blocking)
+    const validated = (req as any).validation?.success ? (req as any).validation.data : null;
+    if ((req as any).validation && !(req as any).validation.success) {
+      console.warn("[updateUser] incoming payload failed Zod validation", (req as any).validation.error);
+    }
+
+    const { nombre, email, rol, password, inquilino_id, propietario_id, activo } = validated ?? req.body;
 
     // Validaciones
     if (nombre && String(nombre).trim().length === 0) {

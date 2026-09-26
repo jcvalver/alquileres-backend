@@ -27,7 +27,14 @@ type RegisterMode = "public" | "admin";
 
 async function registerInternal(req: Request, res: Response, mode: RegisterMode) {
   try {
-    const { nombre, email, password, rol, inquilino_id, propietario_id } = req.body;
+    // Prefer validated & parsed data injected by validateRequest middleware when available (non-blocking)
+    const validated = (req as any).validation?.success ? (req as any).validation.data : null;
+    if ((req as any).validation && !(req as any).validation.success) {
+      // Log for migration monitoring
+      console.warn("[registerInternal] incoming payload failed Zod validation", (req as any).validation.error);
+    }
+
+    const { nombre, email, password, rol, inquilino_id, propietario_id } = validated ?? req.body;
 
     // Validaciones básicas
     if (!nombre || String(nombre).trim().length === 0) {
