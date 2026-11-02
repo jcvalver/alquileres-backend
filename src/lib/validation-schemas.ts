@@ -54,8 +54,8 @@ export const PagoSchema = z
 		monto_esperado: z.number().min(0),
 		metodo: z.string().optional(),
 		estado_id: z.number().optional(),
-		tipo_pago_id: z.number().optional().nullable(),
-		notas: z.string().max(BR.pago.notas.max).optional(),
+		tipo_pago_id: z.number().min(1),
+		notas: z.string().min(1).max(BR.pago.notas.max),
 		contrato_id: z.number().optional(),
 	})
 	.strict();
