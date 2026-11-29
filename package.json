@@ -11,7 +11,23 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev --name init",
     "prisma:studio": "prisma studio",
-    "prisma:seed": "ts-node prisma/seed.ts"
+    "prisma:seed": "ts-node prisma/seed.ts",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:status": "prisma migrate status --verbose",
+    "db:reset": "prisma migrate reset --skip-seed",
+    "db:reset:seed": "prisma migrate reset",
+    "db:validate": "prisma generate && tsc --noEmit",
+    "db:sync": "npm run db:validate && npm run db:migrate:status",
+    "db:check:pre-deploy": "bash scripts/pre-deploy-db-check.sh",
+    "db:seed": "ts-node prisma/seed.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:api": "vitest run tests/api",
+    "test:coverage": "vitest run --coverage",
+    "test:ui": "vitest --ui"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   },
   "dependencies": {
     "@prisma/client": "^5.0.0",
@@ -34,9 +50,13 @@
     "@types/jsonwebtoken": "^9.0.0",
     "@types/multer": "^1.4.7",
     "@types/node": "^20.19.13",
+    "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^4.1.12",
     "prisma": "^5.0.0",
+    "supertest": "^7.3.2",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "vitest": "^4.1.12"
   }
 }

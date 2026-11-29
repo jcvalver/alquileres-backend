@@ -13,6 +13,6 @@
     "moduleResolution": "node",             
     "types": ["node"]                       
   },
-  "include": ["src", "prisma"],
+  "include": ["src", "prisma", "tests"],
   "exclude": ["node_modules", "dist"]
 }
