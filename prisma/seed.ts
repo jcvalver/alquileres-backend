@@ -29,19 +29,44 @@ async function main() {
     },
   });
 
-  // ---------- ESTADOS DE PAGO ----------
-  const estados = [
-    { nombre: "pendiente", descripcion: "Pago pendiente", color_hex: "#FFA500", orden: 1 },
-    { nombre: "pagado", descripcion: "Pago realizado", color_hex: "#28A745", orden: 2 },
-    { nombre: "atrasado", descripcion: "Pago vencido", color_hex: "#DC3545", orden: 3 },
+  // ---------- CATALOGOS ----------
+  const estadosPago = [
+    { nombre: "pendiente", descripcion: "Pago aún no realizado",    color_hex: "#FFA500", orden: 1 },
+    { nombre: "pagado",    descripcion: "Pago realizado con éxito", color_hex: "#28A745", orden: 2 },
+    { nombre: "atrasado",  descripcion: "Pago vencido sin realizar", color_hex: "#DC3545", orden: 3 },
   ];
+  for (const e of estadosPago) {
+    await prisma.estados_pago.upsert({ where: { nombre: e.nombre }, update: {}, create: e });
+  }
 
-  for (const estado of estados) {
-    await prisma.estados_pago.upsert({
-      where: { nombre: estado.nombre },
-      update: {},
-      create: estado,
-    });
+  const estadosDepartamento = [
+    { nombre: "disponible",    descripcion: "Departamento disponible para arrendar", color_hex: "#28A745", orden: 1 },
+    { nombre: "ocupado",       descripcion: "Departamento con contrato activo",       color_hex: "#007BFF", orden: 2 },
+    { nombre: "mantenimiento", descripcion: "Departamento en mantenimiento",           color_hex: "#FFC107", orden: 3 },
+    { nombre: "inactivo",      descripcion: "Departamento dado de baja del sistema",  color_hex: "#DC3545", orden: 4 },
+  ];
+  for (const e of estadosDepartamento) {
+    await prisma.estados_departamento.upsert({ where: { nombre: e.nombre }, update: {}, create: e });
+  }
+
+  const estadosContrato = [
+    { nombre: "activo",     descripcion: "Contrato vigente",            color_hex: "#28A745", orden: 1 },
+    { nombre: "vencido",    descripcion: "Contrato con fecha expirada", color_hex: "#FFA500", orden: 2 },
+    { nombre: "finalizado", descripcion: "Contrato terminado",          color_hex: "#6C757D", orden: 3 },
+  ];
+  for (const e of estadosContrato) {
+    await prisma.estados_contrato.upsert({ where: { nombre: e.nombre }, update: {}, create: e });
+  }
+
+  const tiposPago = [
+    { nombre: "Alquiler",      descripcion: "Pago mensual de renta" },
+    { nombre: "Mantenimiento", descripcion: "Cuota de mantenimiento del inmueble" },
+    { nombre: "Servicios",     descripcion: "Servicios básicos incluidos" },
+    { nombre: "Multa",         descripcion: "Penalidad por incumplimiento" },
+    { nombre: "Garantía",      descripcion: "Depósito en garantía" },
+  ];
+  for (const t of tiposPago) {
+    await prisma.tipos_pago.upsert({ where: { nombre: t.nombre }, update: {}, create: t });
   }
 
   // ---------- PROPIETARIO ----------
