@@ -18,7 +18,7 @@
     "db:reset:seed": "prisma migrate reset --force",
     "db:validate": "prisma generate && tsc --noEmit",
     "db:sync": "npm run db:validate && npm run db:migrate:status",
-    "db:check:pre-deploy": "bash scripts/pre-deploy-db-check.sh",
+    "db:check:pre-deploy": "powershell -ExecutionPolicy Bypass -File scripts/pre-deploy-db-check.ps1",
     "db:seed": "ts-node prisma/seed.ts",
     "test": "vitest run",
     "test:watch": "vitest",
