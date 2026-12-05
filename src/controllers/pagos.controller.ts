@@ -576,7 +576,7 @@ export const getPagosAgrupadosPorContrato = async (req: Request, res: Response) 
       contrato_id: c.id,
       nombre: c.departamentos?.nombre || "Sin departamento",
       inquilino: c.inquilinos
-        ? `${c.inquilinos.nombre} ${c.inquilinos.apellido}`
+        ? `${c.inquilinos.nombre}`
         : "Sin inquilino",
       estado_contrato: c.estados_contrato ? { nombre: c.estados_contrato.nombre } : null,
       pagos: c.pagos.map((p) => {

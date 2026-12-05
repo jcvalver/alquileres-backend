@@ -263,7 +263,7 @@ export const getDashboard = async (req: Request, res: Response) => {
           id: String(c.id),
           departamento: c.departamentos?.nombre ?? "",
           inquilino: c.inquilinos
-            ? `${c.inquilinos.nombre} ${c.inquilinos.apellido}`
+            ? `${c.inquilinos.nombre}`
             : "",
           fecha_fin: c.fecha_fin,
         })),
@@ -274,7 +274,7 @@ export const getDashboard = async (req: Request, res: Response) => {
           monto_pagado: p.monto_pagado.toNumber(),
           departamento: p.contratos?.departamentos?.nombre ?? "",
           inquilino: p.contratos?.inquilinos
-            ? `${p.contratos.inquilinos.nombre} ${p.contratos.inquilinos.apellido}`
+            ? `${p.contratos.inquilinos.nombre}`
             : "",
           estado: p.estados_pago?.nombre ?? "",
         })),
