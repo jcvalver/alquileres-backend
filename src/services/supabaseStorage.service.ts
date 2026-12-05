@@ -18,6 +18,7 @@ export async function uploadImageToSupabase(params: {
   filePath: string;
   folder: "comprobantes" | "recibos";
   originalName: string;
+  mimeType?: string;
 }): Promise<UploadedObject> {
   const supabase = getSupabaseAdmin();
   const bucket = getSupabaseBucket();
@@ -29,9 +30,12 @@ export async function uploadImageToSupabase(params: {
   const fs = await import("fs/promises");
   const body = await fs.readFile(params.filePath);
 
+  // Usar el mimeType detectado (image/jpeg, image/png, etc.) o fallback a image/octet-stream
+  const contentType = params.mimeType || "image/octet-stream";
+
   const { error } = await supabase.storage.from(bucket).upload(key, body, {
     upsert: true,
-    contentType: "application/octet-stream",
+    contentType,
   });
 
   if (error) {

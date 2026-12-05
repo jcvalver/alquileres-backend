@@ -305,6 +305,7 @@ export const updatePago = async (req: Request, res: Response) => {
           filePath: comprobanteFile.path,
           folder: "comprobantes",
           originalName: comprobanteFile.originalname,
+          mimeType: tipo.mime,
         });
         try { fs.unlinkSync(comprobanteFile.path); } catch (e) { /* ignore */ }
         comprobantePath = uploaded.publicUrl;
@@ -338,6 +339,7 @@ export const updatePago = async (req: Request, res: Response) => {
           filePath: reciboFile.path,
           folder: "recibos",
           originalName: reciboFile.originalname,
+          mimeType: tipoRec.mime,
         });
         try { fs.unlinkSync(reciboFile.path); } catch (e) { /* ignore */ }
         reciboPath = uploaded.publicUrl;
