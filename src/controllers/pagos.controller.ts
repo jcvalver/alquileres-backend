@@ -43,6 +43,25 @@ const serializePago = (pago: any) => {
 
 const serializePagos = (pagos: any[]) => pagos.map(serializePago);
 
+/**
+ * Construir URL de archivo detectando automáticamente si es Supabase o local
+ * - Supabase: comienza con 'http' → devolver como está
+ * - Local: ruta relativa → prefijarse con backend host
+ */
+function buildFileUrl(filePath: string | null, req: Request): string | null {
+  if (!filePath) return null;
+  
+  const normalizedPath = String(filePath).replace(/\\\\/g, '/');
+  
+  // Si ya es URL absoluta (Supabase), devolver como está
+  if (normalizedPath.startsWith('http://') || normalizedPath.startsWith('https://')) {
+    return normalizedPath;
+  }
+  
+  // Si es ruta relativa (local storage), prefijarse con backend host
+  return `${req.protocol}://${req.get("host") || `localhost:${process.env.PORT || 4000}`}/${normalizedPath}`;
+}
+
 // ✅ Obtener todos los pagos
 export const getPagos = async (req: Request, res: Response) => {
   try {
@@ -592,13 +611,9 @@ export const getPagosAgrupadosPorContrato = async (req: Request, res: Response) 
           estado: p.estados_pago ? { id: p.estados_pago.id, nombre: p.estados_pago.nombre } : null,
           tipo_pago: p.tipos_pago ? { id: p.tipos_pago.id, nombre: p.tipos_pago.nombre } : null,
           comprobante_pago: p.comprobante_pago ? String(p.comprobante_pago).replace(/\\\\/g, '/') : null,
-          comprobante_url: p.comprobante_pago
-            ? `${req.protocol}://${req.get("host") || `localhost:${process.env.PORT || 4000}`}/${String(p.comprobante_pago).replace(/\\\\/g, '/')}`
-            : null,
+          comprobante_url: buildFileUrl(p.comprobante_pago, req),
           recibo_pago: p.recibo_pago ? String(p.recibo_pago).replace(/\\\\/g, '/') : null,
-          recibo_url: p.recibo_pago
-            ? `${req.protocol}://${req.get("host") || `localhost:${process.env.PORT || 4000}`}/${String(p.recibo_pago).replace(/\\\\/g, '/')}`
-            : null,
+          recibo_url: buildFileUrl(p.recibo_pago, req),
           notas: p.notas,
         };
         
