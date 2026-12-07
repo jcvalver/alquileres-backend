@@ -19,10 +19,14 @@ type MulterRequest = Request & { file?: Express.Multer.File; files?: { [fieldnam
  * Convierte @db.Date (que se serializa como UTC midnight) al UTC correcto para Lima
  * "2026-10-01T00:00:00Z" → "2026-10-01T05:00:00Z" (Oct 1 00:00 Lima = Oct 1 05:00 UTC)
  */
-const serializePago = (pago: any) => {
+const serializePago = (pago: any, req: Request) => {
   if (!pago) return pago;
   
   const serialized = { ...pago };
+  
+  // Construir URLs de archivos (Supabase o local)
+  serialized.comprobante_url = buildFileUrl(pago.comprobante_pago, req);
+  serialized.recibo_url = buildFileUrl(pago.recibo_pago, req);
   
   // Ajustar período: agregar 5 horas UTC (offset de Lima)
   if (serialized.periodo) {
@@ -41,7 +45,7 @@ const serializePago = (pago: any) => {
   return serialized;
 };
 
-const serializePagos = (pagos: any[]) => pagos.map(serializePago);
+const serializePagos = (pagos: any[], req: Request) => pagos.map(p => serializePago(p, req));
 
 /**
  * Construir URL de archivo detectando automáticamente si es Supabase o local
@@ -85,7 +89,7 @@ export const getPagos = async (req: Request, res: Response) => {
       orderBy: { id: "asc" }, // opcional, para mantener orden
     });
     
-    const serialized = serializePagos(pagos);
+    const serialized = serializePagos(pagos, req);
     res.json(serialized);
   } catch (error) {
     console.error("[getPagos] error:", error);
@@ -139,7 +143,7 @@ export const getPagoById = async (req: Request, res: Response) => {
         message: "Pago no encontrado",
       });
     }
-    res.json(serializePago(pago));
+    res.json(serializePago(pago, req));
   } catch (error) {
     console.error("[getPagoById] error:", error);
     return sendError(req, res, {
@@ -262,7 +266,7 @@ export const createPago = async (req: Request, res: Response) => {
       },
     });
 
-    res.status(201).json(serializePago(nuevo));
+    res.status(201).json(serializePago(nuevo, req));
   } catch (error: any) {
     console.error("❌ Error en createPago:", error);
     return sendError(req, res, {
@@ -431,7 +435,7 @@ export const updatePago = async (req: Request, res: Response) => {
       },
     });
 
-    res.json(serializePago(actualizado));
+    res.json(serializePago(actualizado, req));
   } catch (error: any) {
     console.error("❌ Error en updatePago:", error);
     return sendError(req, res, {
@@ -479,7 +483,7 @@ export const getPagosByContrato = async (req: Request, res: Response) => {
         tipos_pago: true,
       },
     });
-    res.json(serializePagos(pagos));
+    res.json(serializePagos(pagos, req));
   } catch (error) {
     console.error("[getPagosByContrato] error:", error);
     return sendError(req, res, {
@@ -517,7 +521,7 @@ export const getDeudas = async (_req: Request, res: Response) => {
         tipos_pago: true,
       },
     });
-    res.json(serializePagos(deudas));
+    res.json(serializePagos(deudas, req));
   } catch (error) {
     console.error("[getDeudas] error:", error);
     return sendError(_req, res, {
@@ -611,9 +615,9 @@ export const getPagosAgrupadosPorContrato = async (req: Request, res: Response) 
           estado: p.estados_pago ? { id: p.estados_pago.id, nombre: p.estados_pago.nombre } : null,
           tipo_pago: p.tipos_pago ? { id: p.tipos_pago.id, nombre: p.tipos_pago.nombre } : null,
           comprobante_pago: p.comprobante_pago ? String(p.comprobante_pago).replace(/\\\\/g, '/') : null,
-          comprobante_url: buildFileUrl(p.comprobante_pago, req),
+          comprobante_url: buildFileUrl(p.comprobante_pago, req) || undefined,
           recibo_pago: p.recibo_pago ? String(p.recibo_pago).replace(/\\\\/g, '/') : null,
-          recibo_url: buildFileUrl(p.recibo_pago, req),
+          recibo_url: buildFileUrl(p.recibo_pago, req) || undefined,
           notas: p.notas,
         };
         
