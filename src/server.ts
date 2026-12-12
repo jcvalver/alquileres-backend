@@ -1,7 +1,10 @@
 import app from "./app";
 import dotenv from "dotenv";
 
-dotenv.config();
+// Cargar el archivo .env.{NODE_ENV} según el ambiente
+const nodeEnv = process.env.NODE_ENV || "development";
+dotenv.config({ path: `.env.${nodeEnv}` });
+
 const PORT = Number(process.env.PORT) || 4000;
 
 function logDatabaseTarget(): void {

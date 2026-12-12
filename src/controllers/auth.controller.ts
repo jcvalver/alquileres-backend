@@ -6,6 +6,9 @@ import { ERROR_CODES } from "../errors/error-codes";
 import { sendError } from "../errors/error-response";
 import { requireAuthUser } from "../auth/require-auth-user";
 import { sendAuthForbidden } from "../auth/auth-error-response";
+import { RecaptchaService } from "../services/recaptcha.service";
+import { getRecaptchaConfig } from "../config/recaptcha.config";
+import { isRecaptchaEnabled } from "../config/environment";
 
 // ✅ Función auxiliar: Validar contraseña fuerte
 const validateStrongPassword = (password: string): { valid: boolean; error?: string } => {
@@ -237,7 +240,63 @@ export async function registerByAdmin(req: Request, res: Response) {
 
 export async function login(req: Request, res: Response) {
   try {
-    const { email, password } = req.body;
+    const { email, password, captchaToken } = req.body;
+
+    // ========== PASO 1: Verificar reCAPTCHA si está habilitado ==========
+    if (isRecaptchaEnabled()) {
+      // Validar que el token esté presente
+      if (!captchaToken) {
+        console.warn("[login] reCAPTCHA habilitado pero token no proporcionado", { email });
+        return sendError(req, res, {
+          status: 422,
+          code: ERROR_CODES.RECAPTCHA_MISSING,
+          message: "Lo sentimos, en este momento no se puede atender su solicitud",
+        });
+      }
+
+      try {
+        // Verificar token con Google
+        const captchaResponse = await RecaptchaService.verifyToken(captchaToken);
+
+        // Validar score
+        const config = getRecaptchaConfig();
+        if (!RecaptchaService.isScoreValid(captchaResponse, config.scoreThreshold)) {
+          const scoreDesc = RecaptchaService.getScoreDescription(captchaResponse.score);
+          console.warn("[login] reCAPTCHA score bajo", {
+            email,
+            score: captchaResponse.score,
+            description: scoreDesc,
+            threshold: config.scoreThreshold,
+          });
+          return sendError(req, res, {
+            status: 422,
+            code: ERROR_CODES.RECAPTCHA_SCORE_LOW,
+            message: "Lo sentimos, en este momento no se puede atender su solicitud",
+          });
+        }
+
+        console.info("[login] reCAPTCHA verificado exitosamente", {
+          email,
+          score: captchaResponse.score,
+        });
+      } catch (captchaError) {
+        const errorMessage = captchaError instanceof Error ? captchaError.message : "Error desconocido";
+        console.error("[login] Error verificando reCAPTCHA", {
+          email,
+          error: errorMessage,
+        });
+        return sendError(req, res, {
+          status: 422,
+          code: ERROR_CODES.RECAPTCHA_VERIFICATION_FAILED,
+          message: "Lo sentimos, en este momento no se puede atender su solicitud",
+        });
+      }
+    } else {
+      // reCAPTCHA deshabilitado (desarrollo), continuar
+      console.debug("[login] reCAPTCHA deshabilitado, continuando sin verificación");
+    }
+
+    // ========== PASO 2: Buscar usuario ==========
     const user = await prisma.usuarios.findUnique({
       where: { email },
       include: {
@@ -246,21 +305,26 @@ export async function login(req: Request, res: Response) {
         propietarios_propietarios_usuario_idTousuarios: true,
       },
     });
+
     if (!user) {
+      console.info("[login] Usuario no encontrado", { email });
       return sendError(req, res, {
         status: 400,
         code: ERROR_CODES.AUTH_INVALID_CREDENTIALS,
       });
     }
 
+    // ========== PASO 3: Validar contraseña ==========
     const valid = await bcrypt.compare(password, user.password_hash);
     if (!valid) {
+      console.info("[login] Contraseña inválida", { email });
       return sendError(req, res, {
         status: 400,
         code: ERROR_CODES.AUTH_INVALID_CREDENTIALS,
       });
     }
 
+    // ========== PASO 4: Generar JWT ==========
     // Get role name (normalize to lowercase for JWT, stored as UPPERCASE in DB)
     const rolNombre = (user.roles?.nombre || "PROPIETARIO").toLowerCase();
 
@@ -289,6 +353,8 @@ export async function login(req: Request, res: Response) {
       { expiresIn: "8h" }
     );
 
+    console.info("[login] Login exitoso", { email, rol: rolNombre });
+
     res.json({
       token,
       user: {
@@ -301,6 +367,7 @@ export async function login(req: Request, res: Response) {
       },
     });
   } catch (err: any) {
+    console.error("[login] Error no manejado", { error: err?.message, stack: err?.stack });
     return sendError(req, res, {
       status: 500,
       code: ERROR_CODES.INTERNAL_ERROR,
