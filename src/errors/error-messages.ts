@@ -5,6 +5,16 @@ export const DEFAULT_ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ERROR_CODES.AUTH_INVALID_TOKEN]: "Token inválido",
   [ERROR_CODES.AUTH_FORBIDDEN]: "Sin permisos",
   [ERROR_CODES.AUTH_INVALID_CREDENTIALS]: "Credenciales inválidas",
+
+  // reCAPTCHA errors
+  [ERROR_CODES.RECAPTCHA_MISSING]: "Token de reCAPTCHA no proporcionado",
+  [ERROR_CODES.RECAPTCHA_VERIFICATION_FAILED]: "Verificación de reCAPTCHA falló",
+  [ERROR_CODES.RECAPTCHA_SCORE_LOW]: "Score de reCAPTCHA por debajo del threshold",
+
+  // Rate limiting errors
+  [ERROR_CODES.RATE_LIMIT_EXCEEDED]: "Demasiados intentos",
+
+  // Validation & data errors
   [ERROR_CODES.VALIDATION_FAILED]: "Datos inválidos",
   [ERROR_CODES.RESOURCE_NOT_FOUND]: "Recurso no encontrado",
   [ERROR_CODES.CONFLICT_DUPLICATE]: "El registro ya existe",
