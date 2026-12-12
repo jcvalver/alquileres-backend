@@ -5,7 +5,7 @@
  * Protege contra ataques de fuerza bruta
  */
 
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { getRateLimitConfig } from "../config/rate-limit.config";
 import { isRateLimitEnabled } from "../config/environment";
 
@@ -38,9 +38,13 @@ export const loginLimiter = rateLimit({
   ...getRateLimitConfig().login,
   skip: () => !isRateLimitEnabled(), // Saltarse si está deshabilitado
   keyGenerator: (req, res) => {
-    // Usar email como clave si está disponible, si no usar IP
-    const email = req.body?.email || req.ip;
-    return `login_${email}`;
+    // Usar email como clave si está disponible
+    const email = req.body?.email;
+    if (email) {
+      return `login_${email}`;
+    }
+    // Fallback a IP helper (maneja IPv6 correctamente)
+    return (ipKeyGenerator as any)(req, res);
   },
   handler: (req, res) => {
     const email = req.body?.email || "unknown";
